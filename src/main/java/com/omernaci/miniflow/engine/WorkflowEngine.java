@@ -40,9 +40,9 @@ public class WorkflowEngine {
         log.info("Registered node types: {}", executors.keySet());
     }
 
-    private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "http", "ai",
+    private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "respond", "http", "ai",
             "email", "slack", "github", "googleSheets", "database", "spreadsheet", "file", "rss",
-            "redis", "rabbitmq", "kafka", "log");
+            "redis", "rabbitmq", "kafka", "metric", "log");
 
     public List<NodeTypeInfo> nodeTypes() {
         return executors.values().stream()
@@ -150,7 +150,7 @@ public class WorkflowEngine {
         int maxAttempts = retry == null ? 1 : retry.times() + 1;
         for (int attempt = 1; ; attempt++) {
             try {
-                Map<String, Object> params = expressions.resolve(node.params(), input, ctx);
+                Map<String, Object> params = executor.resolveParams(node.params(), p -> expressions.resolve(p, input, ctx));
                 NodeResult result = executor.execute(params, input, ctx);
                 ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), "SUCCESS", result.branch(),
                         result.output(), null, System.currentTimeMillis() - start, attempt));

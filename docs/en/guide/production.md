@@ -9,11 +9,13 @@ Checklist:
 - [ ] Run a single instance: cron schedules and queue listeners run in-process (multiple instances would run schedules twice).
 - [ ] Webhooks run synchronously — move slow work behind a queue (see export-request/worker).
 - [ ] Use Flyway/Liquibase instead of `ddl-auto=update` if you need controlled schema changes.
+- [ ] Scrape `/actuator/prometheus` (JVM, HTTP and `metric` node metrics); it is the only actuator endpoint exposed — keep it behind the proxy/VPN, not public. Avoid high-cardinality labels in `metric` nodes.
 - [ ] Watch the logs (`miniflow.log-node` logger for `log` nodes) and the Executions page.
 
 ## Metrics
 
 MiniFlow exposes Prometheus metrics at `/actuator/prometheus` (endpoints are set with `MINIFLOW_ACTUATOR_ENDPOINTS`, default `health,prometheus`):
+MiniFlow exposes Prometheus metrics at `/actuator/prometheus`:
 
 | Metric | Type | Labels |
 |---|---|---|

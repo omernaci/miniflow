@@ -50,12 +50,12 @@ curl -X POST localhost:8080/api/workflows/cart-calculator/run -H 'Content-Type: 
 With PostgreSQL and Docker:
 
 ```bash
-cp .env .env            # set MINIFLOW_DB_PASSWORD and MINIFLOW_ENCRYPTION_KEY
+# Set MINIFLOW_DB_PASSWORD in .env first. You can also set MINIFLOW_ENCRYPTION_KEY.
 docker compose --profile app up -d --build
 ```
 
 No secrets are stored in the repository; all configuration comes from environment variables.
-See [Installation](docs/en/guide/installation.md) for the full list.
+See [Installation](docs/en/guide/installation.md) for configuration and [optional monitoring](docs/en/guide/installation.md#monitor-with-prometheus-and-grafana) with Prometheus and Grafana.
 
 ## Screenshots
 

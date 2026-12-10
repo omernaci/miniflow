@@ -6,12 +6,14 @@
 | `set` | Add / change fields | `values`, `keepInput` (default true) | input + values |
 | `if` | Branch true/false | `condition` | input, branch `true`/`false` |
 | `switch` | Branch by value, one output per case | `value`, `cases`, `ignoreCase` (default false) | input, branch = the matching case or `default` |
+| `respond` | Define the webhook HTTP response | `status` (default 200), `headers`, `body` (text → `text/plain`, otherwise JSON, unless `Content-Type` is set) | `status`, `headers`, `body` |
 | `loop` | Run the `item` branch once per list element | `items`, `maxItems` (default 100) | `done`: `items` (last output of each iteration), `count` |
 | `aggregate` | Summarise a list | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (dotted path), `separator` | `result`, `count` (+`counts` for groupBy) |
 | `dedupe` | Branch new/seen | `key` | input, branch `new`/`seen` |
 | `wait` | Pause | `seconds` (0–300) | input |
-| `http` | HTTP request | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError` | `status`, `ok`, `body` (+`error` when `failOnError:false` and the call failed) |
+| `http` | HTTP request | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, `items` with pagination, `error` for connection failures with `failOnError: false` |
 | `log` | Write to application log | `message` | input + `logged` |
+| `metric` | Write a Prometheus metric | `metric` (counter, gauge, histogram), `name` (`miniflow_` is prepended), `labels`, `value` (counter: default 1), `buckets` (histogram), `description` | input + `metric` (`type`, `name`, `labels`, `value`) |
 | `slack` | Post to a channel | `credential`, `text` | `sent`, `status` |
 | `email` | Send via SMTP | `credential`, `to`, `cc`, `subject`, `text`, `html` (bool), `attachments` | `sent` |
 | `database` | Run SQL | `credential`, `query`, `params`, `maxRows` | SELECT: `rows`, `count`, `first`; other: `updated` |
@@ -32,4 +34,25 @@ Notes:
 - **Gists:** `content` can be text or a list of rows. Rows become a Markdown table for `.md`, CSV for `.csv`, pretty JSON otherwise — so `"content": "{{ nodes['query'].rows }}"` with `"fileName": "report.md"` just works. Gists are secret unless `"public": true` (secret gists are unlisted, not private: anyone with the link can read them).
 - **AI with `json: true`:** describe the exact JSON shape in `system`; the parsed object is in `data`.
 - **HTTP monitoring:** use `"failOnError": false` so 4xx/5xx *and* connection errors don't stop the flow; check `{{ !input.ok }}`.
+- **Metrics:** the `metric` node feeds business numbers into Prometheus, scraped from `/actuator/prometheus` (the only actuator endpoint exposed). `counter` adds `value`, `gauge` sets it, `histogram` records one observation (`_count`, `_sum`, `_max`, plus `_bucket` series when `buckets` is set, e.g. `[10, 50, 100]`). Example: `{ "id": "count-order", "type": "metric", "params": { "metric": "counter", "name": "orders_total", "labels": { "status": "{{ input.status }}" }, "value": 1 } }` → `miniflow_orders_total{status="paid"}`. Names and label names may contain only letters, digits and `_`; a name must always be used with the same type and label names; at most 10 labels, values up to 200 characters.
+- ⚠️ **High-cardinality labels:** every distinct combination of label values is a separate time series kept in memory and in Prometheus. Use labels with a small, fixed set of values (`status`, `region`, `channel`) — never user IDs, order numbers, e-mails, URLs, timestamps or amounts (put amounts in `value`). MiniFlow stops creating new series after `MINIFLOW_METRIC_MAX_SERIES` (default 1000) and the node fails with an error; existing series keep working.
 - Error messages never include URLs, so webhook URLs and tokens don't leak into history.
+
+## HTTP pagination
+
+Set the optional `pagination` object to combine items from successive responses.
+
+```json
+{
+  "url": "https://api.github.com/repos/owner/repo/issues",
+  "pagination": {"mode": "link-header", "maxPages": 10, "itemsPath": "body"}
+}
+```
+
+- `link-header` follows the URL with `rel="next"` in the response's `Link` header.
+- `next-url` evaluates `nextUrl` after each response. For example, use `"nextUrl": "{{ response?.body?.nextUrl }}"`. A null or blank result ends pagination.
+- `page` sets the query parameter named by `pageParam` (default `page`) to 1 on the first request and increments it until a page returns zero items.
+
+`maxPages` defaults to 10 and counts the first request. Use `itemsPath` to select the JSON array from each response, for example `body.data.items` for a nested list. The default `body` selects an array returned directly in the body.
+
+The output contains the combined array in `items`, in request order. `status`, `ok` and `body` describe the final response. With `failOnError: false`, a failed request ends pagination and returns the items already collected. Pagination reuses the configured headers, credentials and request body for continuation URLs on the original origin.

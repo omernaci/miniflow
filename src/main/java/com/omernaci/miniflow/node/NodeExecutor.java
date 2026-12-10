@@ -4,6 +4,7 @@ import com.omernaci.miniflow.engine.ExecutionContext;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * A node type. Every implementation is a Spring bean; the engine and the editor
@@ -15,11 +16,16 @@ public interface NodeExecutor {
     String type();
 
     /**
-     * @param params node parameters with all {@code {{ }}} expressions already resolved
+     * @param params node parameters processed by {@link #resolveParams}
      * @param input  output of the previous node
      * @param ctx    execution context with the outputs of all nodes run so far
      */
     NodeResult execute(Map<String, Object> params, Map<String, Object> input, ExecutionContext ctx);
+
+    /** Resolves parameters evaluated before execution. Nodes may defer expressions that need runtime data. */
+    default Map<String, Object> resolveParams(Map<String, Object> params, UnaryOperator<Map<String, Object>> resolve) {
+        return resolve.apply(params);
+    }
 
     default String label() {
         return type();

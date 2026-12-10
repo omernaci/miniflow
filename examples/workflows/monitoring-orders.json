@@ -1,0 +1,29 @@
+{
+  "id": "monitoring-orders",
+  "name": "Monitoring example: count orders",
+  "active": false,
+  "nodes": [
+    {
+      "id": "order",
+      "type": "trigger",
+      "x": 40,
+      "y": 120,
+      "params": {"sample": {"status": "paid"}}
+    },
+    {
+      "id": "count-order",
+      "type": "metric",
+      "x": 280,
+      "y": 120,
+      "params": {
+        "metric": "counter",
+        "name": "orders_total",
+        "labels": {"status": "{{ input.status == 'paid' ? 'paid' : 'pending' }}"},
+        "value": 1
+      }
+    }
+  ],
+  "connections": [
+    {"from": "order", "to": "count-order"}
+  ]
+}

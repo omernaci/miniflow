@@ -3,7 +3,7 @@
 ## Gereksinimler
 - Java 21 (Maven zorunlu değil; proje Maven Wrapper ile gelir, komutlar `./mvnw` kullanır)
 - Tarayıcının internete erişimi (editör Drawflow'u jsDelivr CDN'den yükler)
-- İsteğe bağlı: Docker (PostgreSQL / Redis / RabbitMQ / Kafka için)
+- İsteğe bağlı: Docker ve Docker Compose (PostgreSQL, izleme ve örnek servisler için)
 
 ## Başlatma
 ```bash
@@ -22,19 +22,42 @@ java -jar target/miniflow-*.jar
 
 ## H2 yerine PostgreSQL
 ```bash
-cp .env .env          # MINIFLOW_DB_PASSWORD ve MINIFLOW_ENCRYPTION_KEY değerlerini girin
-docker compose up -d          # localhost:5432'de PostgreSQL 17
+# Önce .env dosyasında MINIFLOW_DB_PASSWORD değerini ayarlayın. MINIFLOW_ENCRYPTION_KEY de ayarlanabilir.
+docker compose up -d          # localhost:5432'de PostgreSQL 16
 export $(grep -v '^#' .env | xargs)
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=postgres
 ```
 IntelliJ IDEA'da aktif profili `postgres` yapın ve `.env` içindeki değişkenleri çalıştırma yapılandırmasına ekleyin.
 Tablolar otomatik oluşur (`ddl-auto=update`).
 
-MiniFlow'u da Docker'da çalıştırmak için: `docker compose --profile app up -d --build`.
+MiniFlow ve PostgreSQL'i Docker'da çalıştırmak için `docker compose --profile app up -d --build` komutunu kullanın.
+
+## Prometheus ve Grafana ile izleme
+
+`.env` dosyasında `MINIFLOW_DB_PASSWORD` değerini ayarlayın ve tüm servisleri başlatın.
+
+```bash
+docker compose --profile monitoring up
+```
+
+- MiniFlow [localhost:8080](http://localhost:8080) adresinde çalışır. Ana makinedeki portu değiştirmek için `MINIFLOW_PORT` değerini ayarlayın.
+- Prometheus, MiniFlow'un `/actuator/prometheus` uç noktasından 15 saniyede bir metrik toplar. [localhost:9090/targets](http://localhost:9090/targets) sayfasında `miniflow` hedefinin **UP** olduğunu kontrol edin.
+- Grafana'ya `admin` kullanıcısıyla giriş yapın ve [MiniFlow Overview](http://localhost:3000/d/miniflow-overview/miniflow-overview) panosunu açın. İlk açılıştan önce `.env` dosyasında `GRAFANA_ADMIN_PASSWORD` ile bir parola belirleyebilirsiniz. Varsayılan yerel parola `admin`.
+
+Pano, MiniFlow başladığından bu yana her iş akışının toplam çalıştırma sayısını, başarısız çalıştırma sayısını ve tahmini p95 süresini gösterir. Verileri görmek için bir iş akışı çalıştırıp Prometheus'un metrikleri toplamasını bekleyin. Örnek sipariş paneli, Metric düğümünün artırdığı bir sayaç kullanır. Depo kök dizininden örnek akışı içe aktarın ve çalıştırın.
+
+```bash
+curl -fsS -X POST http://localhost:8080/api/workflows/import \
+  -H 'Content-Type: application/json' --data-binary @examples/workflows/monitoring-orders.json
+curl -fsS -X POST http://localhost:8080/api/workflows/monitoring-orders/run \
+  -H 'Content-Type: application/json' -d '{"status":"paid"}'
+```
+
+MiniFlow, Prometheus ve Grafana yalnızca localhost üzerinden erişilebilir. MiniFlow'u bir ters vekil sunucu arkasında çalıştırırsanız metrik uç noktasını dış erişime kapalı tutun. Servisleri durdurup adlandırılmış birimleri korumak için `docker compose --profile monitoring down` komutunu kullanın.
 
 ## Yapılandırma
-Depoda hiçbir gizli bilgi tutulmaz. Tüm ayarlar ortam değişkenlerinden gelir
-(varsayılanlar `src/main/resources/application.properties` içinde); liste için `.env` dosyasına bakın.
+`src/main/resources/application.properties` dosyasındaki varsayılanları ortam değişkenleriyle değiştirebilirsiniz.
+Docker Compose değerleri yerel `.env` dosyanızdan okur.
 
 | Ortam değişkeni | Varsayılan | Anlamı |
 |---|---|---|

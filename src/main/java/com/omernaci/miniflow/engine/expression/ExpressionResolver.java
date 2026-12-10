@@ -82,6 +82,17 @@ public class ExpressionResolver {
     }
 
     public Map<String, Object> resolve(Map<String, Object> params, Map<String, Object> input, ExecutionContext ctx) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> resolved = (Map<String, Object>) resolveValue(params, scope(input, ctx, Map.of()));
+        return resolved;
+    }
+
+    public Object resolve(String template, Map<String, Object> input, ExecutionContext ctx,
+                          Map<String, Object> bindings) {
+        return resolveString(template, scope(input, ctx, bindings));
+    }
+
+    private EvaluationContext scope(Map<String, Object> input, ExecutionContext ctx, Map<String, Object> bindings) {
         Map<String, Object> root = new ExpressionFunctions.Scope();
         ctx.nodeOutputs().forEach((id, output) -> {
             String a = alias(id);
@@ -97,16 +108,13 @@ public class ExpressionResolver {
         root.put("today", LocalDate.now().toString());
         root.put("nowMillis", System.currentTimeMillis());
         root.put("loop", ctx.loop());
+        root.putAll(bindings);
 
-        EvaluationContext evalCtx = SimpleEvaluationContext
+        return SimpleEvaluationContext
                 .forPropertyAccessors(new LenientMapAccessor(), DataBindingPropertyAccessor.forReadOnlyAccess())
                 .withMethodResolvers(new ExpressionFunctions(), new SafeMethodResolver())
                 .withRootObject(root)
                 .build();
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> resolved = (Map<String, Object>) resolveValue(params, evalCtx);
-        return resolved;
     }
 
     public Map<String, Object> preview(Map<String, Object> params, Map<String, Object> input,
