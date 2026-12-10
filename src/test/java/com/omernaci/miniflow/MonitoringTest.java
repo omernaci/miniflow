@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import static com.omernaci.miniflow.TestAuthentication.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,10 +36,10 @@ class MonitoringTest {
     @Test
     void scrapeContainsTheMetricsUsedByTheProvisionedDashboard() throws Exception {
         String example = Files.readString(Path.of("examples/workflows/monitoring-orders.json"));
-        mvc.perform(post("/api/workflows/import").contentType(MediaType.APPLICATION_JSON).content(example))
+        mvc.perform(post("/api/workflows/import").with(bearer()).contentType(MediaType.APPLICATION_JSON).content(example))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.imported").value(1));
-        mvc.perform(post("/api/workflows/monitoring-orders/run").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/workflows/monitoring-orders/run").with(bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"pending\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCESS"));
@@ -47,7 +48,7 @@ class MonitoringTest {
                 List.of(new NodeDef("log", "log", Map.of())), List.of());
         assertThat(executions.run(failing, Map.of(), "manual").status()).isEqualTo("ERROR");
 
-        String scrape = mvc.perform(get("/actuator/prometheus"))
+        String scrape = mvc.perform(get("/actuator/prometheus").with(bearer()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 

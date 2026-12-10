@@ -39,6 +39,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
+import static com.omernaci.miniflow.TestAuthentication.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -78,22 +80,22 @@ class WaitingExecutionTest {
         Execution waiting = store.find(id).orElseThrow();
         String waitId = waiting.waiting().id();
 
-        mvc.perform(get("/executions").param("status", "WAITING").param("workflow", WORKFLOW_ID))
+        mvc.perform(get("/executions").with(admin()).param("status", "WAITING").param("workflow", WORKFLOW_ID))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("/executions/" + id)))
                 .andExpect(content().string(containsString("badge warn")));
-        mvc.perform(get("/executions/{id}", id))
+        mvc.perform(get("/executions/{id}", id).with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Paused at node hold")));
-        mvc.perform(get("/api/executions/{id}", id))
+        mvc.perform(get("/api/executions/{id}", id).with(bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.waiting.id").value(waitId))
                 .andExpect(jsonPath("$.waiting.nodeId").value("hold"));
 
-        mvc.perform(post("/api/executions/{id}/resume", id).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/executions/{id}/resume", id).with(bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"waitId\":\"" + waitId + "\",\"branch\":\"unknown\"}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/executions/{id}/resume", id).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/executions/{id}/resume", id).with(bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"waitId\":\"" + waitId + "\",\"branch\":\"approved\",\"data\":{\"who\":\"Ada\"}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
@@ -101,7 +103,7 @@ class WaitingExecutionTest {
                 .andExpect(jsonPath("$.waiting").doesNotExist())
                 .andExpect(jsonPath("$.steps[2].output.order").value(42))
                 .andExpect(jsonPath("$.steps[2].output.who").value("Ada"));
-        mvc.perform(post("/api/executions/{id}/resume", id).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/executions/{id}/resume", id).with(bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"waitId\":\"" + waitId + "\"}"))
                 .andExpect(status().isConflict());
         assertThat(store.recentForWorkflow(WORKFLOW_ID, 10)).singleElement().satisfies(finished ->
