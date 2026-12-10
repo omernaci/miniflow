@@ -11,14 +11,21 @@ import java.util.Map;
 
 public class ExecutionContext {
 
+    private final String executionId;
     private final String workflowId;
     private final String mode;
     private final Map<String, Object> trigger;
     private final Map<String, Object> nodeOutputs = new LinkedHashMap<>();
     private final List<StepLog> steps = new ArrayList<>();
     private final Deque<Map<String, Object>> loops = new ArrayDeque<>();
+    private WorkflowEngine.Continuation continuation;
 
     public ExecutionContext(String workflowId, String mode, Map<String, Object> trigger) {
+        this(null, workflowId, mode, trigger);
+    }
+
+    ExecutionContext(String executionId, String workflowId, String mode, Map<String, Object> trigger) {
+        this.executionId = executionId;
         this.workflowId = workflowId;
         this.mode = mode == null ? "manual" : mode;
         this.trigger = trigger == null ? Map.of() : trigger;
@@ -26,6 +33,10 @@ public class ExecutionContext {
 
     public ExecutionContext(Map<String, Object> trigger) {
         this(null, "manual", trigger);
+    }
+
+    public String executionId() {
+        return executionId;
     }
 
     public String workflowId() {
@@ -50,6 +61,20 @@ public class ExecutionContext {
 
     public List<StepLog> steps() {
         return steps;
+    }
+
+    public WorkflowEngine.Continuation continuation() {
+        return continuation;
+    }
+
+    void suspend(WorkflowEngine.Continuation value) {
+        continuation = value;
+    }
+
+    void completeWaiting(String branch, Map<String, Object> output) {
+        StepLog waiting = steps.removeLast();
+        record(new StepLog(waiting.nodeId(), waiting.type(), "SUCCESS", branch, output,
+                null, waiting.durationMs(), waiting.attempts(), waiting.iteration()));
     }
 
     /** The innermost running loop as { index, number, total, first, last, item }, or {@code null}. */

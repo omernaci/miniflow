@@ -252,7 +252,11 @@ public class WorkflowApiController {
         }
         var last = ex.steps().isEmpty() ? null : ex.steps().get(ex.steps().size() - 1);
         Object payload = last == null ? null : (last.error() != null ? Map.of("error", last.error()) : last.output());
-        HttpStatus status = "SUCCESS".equals(ex.status()) ? HttpStatus.OK : HttpStatus.INTERNAL_SERVER_ERROR;
+        HttpStatus status = switch (ex.status()) {
+            case "SUCCESS" -> HttpStatus.OK;
+            case Execution.WAITING -> HttpStatus.ACCEPTED;
+            default -> HttpStatus.INTERNAL_SERVER_ERROR;
+        };
         return ResponseEntity.status(status).body(new WebhookResponse(ex.id(), ex.status(), payload));
     }
 
@@ -289,6 +293,26 @@ public class WorkflowApiController {
     public Execution execution(@PathVariable String id) {
         return executionStore.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, Messages.get("error.notFound.execution", id)));
+    }
+
+    public record ResumeRequest(String waitId, String branch, Map<String, Object> data) {
+    }
+
+    @PostMapping("/api/executions/{id}/resume")
+    public Execution resume(@PathVariable String id, @RequestBody ResumeRequest request) {
+        if (request.waitId() == null || request.waitId().isBlank()) {
+            throw new IllegalArgumentException(Messages.get("error.param.required", "waitId"));
+        }
+        try {
+            return executions.resume(id, request.waitId(), request.branch(), request.data());
+        } catch (ExecutionService.ResumeRejected e) {
+            HttpStatus status = switch (e.reason()) {
+                case NOT_FOUND -> HttpStatus.NOT_FOUND;
+                case CONFLICT -> HttpStatus.CONFLICT;
+                case INVALID_BRANCH -> HttpStatus.BAD_REQUEST;
+            };
+            throw new ResponseStatusException(status, e.getMessage(), e);
+        }
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

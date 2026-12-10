@@ -16,12 +16,16 @@
     </div>
 
     <div class="meta">
-        <span class="badge" th:classappend="${ex.status() == 'SUCCESS'} ? 'ok' : 'err'"
+        <span class="badge" th:classappend="${ex.status() == 'WAITING' ? 'warn' : (ex.status() == 'SUCCESS' ? 'ok' : 'err')}"
               th:text="#{${'status.' + ex.status()}}"></span>
         <span th:text="${#temporals.format(ex.startedAt(), 'dd.MM.yyyy HH:mm:ss')}"></span>
         <span th:text="${ex.durationMs()} + ' ms'"></span>
         <span class="tag" th:text="#{${'mode.' + ex.mode()}}"></span>
         <code class="muted" th:text="${ex.id()}"></code>
+    </div>
+    <div th:if="${ex.waiting() != null}" class="meta">
+        <span th:text="#{exec.waitingAt(${ex.waiting().nodeId()})}">Paused at node</span>
+        <span th:if="${ex.waiting().resumeAt() != null}" th:text="#{exec.resumeAt(${ex.waiting().resumeAt()})}">Scheduled to resume</span>
     </div>
 
     <h2 th:text="#{exec.trigger}">Tetikleyici verisi</h2>
@@ -30,7 +34,8 @@
     <h2 th:text="#{exec.steps}">Steps</h2>
     <div class="steps">
         <details th:each="step, it : ${ex.steps()}" class="step card"
-                 th:classappend="${step.status() == 'SUCCESS'} ? 'ok' : 'err'" th:open="${it.last}">
+                 th:classappend="${step.status() == 'WAITING' ? 'warn' : (step.status() == 'SUCCESS' ? 'ok' : 'err')}"
+                 th:open="${it.last}">
             <summary>
                 <span class="step-no" th:text="${it.count}">1</span>
                 <strong th:text="${step.nodeId()}">node</strong>
