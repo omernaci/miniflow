@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -41,6 +42,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static com.omernaci.miniflow.TestAuthentication.admin;
+import static com.omernaci.miniflow.TestAuthentication.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -87,15 +89,15 @@ class WaitingExecutionTest {
         mvc.perform(get("/executions/{id}", id).with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Paused at node hold")));
-        mvc.perform(get("/api/executions/{id}", id).with(admin()))
+        mvc.perform(get("/api/executions/{id}", id).with(bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.waiting.id").value(waitId))
                 .andExpect(jsonPath("$.waiting.nodeId").value("hold"));
 
-        mvc.perform(post("/api/executions/{id}/resume", id).with(admin()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/executions/{id}/resume", id).with(bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"waitId\":\"" + waitId + "\",\"branch\":\"unknown\"}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/executions/{id}/resume", id).with(admin()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/executions/{id}/resume", id).with(bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"waitId\":\"" + waitId + "\",\"branch\":\"approved\",\"data\":{\"who\":\"Ada\"}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
@@ -103,7 +105,7 @@ class WaitingExecutionTest {
                 .andExpect(jsonPath("$.waiting").doesNotExist())
                 .andExpect(jsonPath("$.steps[2].output.order").value(42))
                 .andExpect(jsonPath("$.steps[2].output.who").value("Ada"));
-        mvc.perform(post("/api/executions/{id}/resume", id).with(admin()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/executions/{id}/resume", id).with(bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"waitId\":\"" + waitId + "\"}"))
                 .andExpect(status().isConflict());
         assertThat(store.recentForWorkflow(WORKFLOW_ID, 10)).singleElement().satisfies(finished ->
@@ -218,8 +220,7 @@ class WaitingExecutionTest {
 
     private static ConfigurableApplicationContext start(String url) {
         return new SpringApplicationBuilder(MiniFlowApplication.class, PauseNodes.class)
-                .contextFactory(type -> new GenericWebApplicationContext(new MockServletContext()))
-                .profiles("test")
+                .profiles("test").web(WebApplicationType.NONE)
                 .run("--spring.datasource.url=" + url);
     }
 
