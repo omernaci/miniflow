@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -100,25 +101,25 @@ class ExamplesImportTest {
 
     @Test
     void importFormAndExportEndpoints() throws Exception {
-        mvc.perform(post("/workflows/import")
+        mvc.perform(post("/workflows/import").with(admin())
                         .param("json", "{\"id\":\"form-ile\",\"name\":\"Formdan\",\"nodes\":[{\"id\":\"s\",\"type\":\"trigger\"}]}"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("success", startsWith("1 workflow(s) imported")));
 
-        mvc.perform(post("/workflows/import").param("json", "bozuk json"))
+        mvc.perform(post("/workflows/import").with(admin()).param("json", "bozuk json"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attributeExists("error"));
 
-        mvc.perform(get("/workflows/cart-calculator/export"))
+        mvc.perform(get("/workflows/cart-calculator/export").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", containsString("cart-calculator.json")))
                 .andExpect(jsonPath("$.id").value("cart-calculator"));
 
-        mvc.perform(get("/workflows/export"))
+        mvc.perform(get("/workflows/export").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(Matchers.greaterThanOrEqualTo(8)));
 
-        mvc.perform(post("/api/workflows/import").param("overwrite", "true")
+        mvc.perform(post("/api/workflows/import").with(admin()).param("overwrite", "true")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(Files.readString(Path.of("examples/workflows/fx-rate-api.json"), StandardCharsets.UTF_8)))
                 .andExpect(status().isOk())

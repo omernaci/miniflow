@@ -67,6 +67,11 @@ public class UiController {
         this.jsonWriter = mapper.writerWithDefaultPrettyPrinter();
     }
 
+    @GetMapping("/login")
+    public String login() {
+        return "login";
+    }
+
     @PostMapping("/workflows/import")
     public String importWorkflows(@RequestParam String json,
                                   @RequestParam(defaultValue = "false") boolean overwrite,

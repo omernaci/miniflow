@@ -407,6 +407,7 @@ pre.json {
     .topbar .spacer { display: none; }
 }
 .lang, .brand { flex-shrink: 0; }
+.topbar-logout { flex-shrink: 0; white-space: nowrap; }
 
 .var-form { margin-bottom: 16px; }
 .var-form h3 { margin: 0; }
@@ -875,6 +876,7 @@ input[type=checkbox] { accent-color: var(--accent); }
     .topbar { flex-wrap: wrap; height: auto; padding: 8px 12px 0; gap: 8px 12px; }
     .topbar .brand { order: 1; }
     .topbar .lang { order: 2; margin-left: auto; }
+    .topbar-logout { order: 2; }
     .topbar nav { order: 3; flex: 1 1 100%; padding-bottom: 8px; }
     .filter-bar { gap: 6px; }
     .filter-bar .filter-search { flex: 1 1 100%; width: 100%; }

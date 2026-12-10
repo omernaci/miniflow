@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -120,7 +121,7 @@ class AutomationTest {
 
     @Test
     void invalidCronAndDuplicateWebhookPathAreRejected() throws Exception {
-        mvc.perform(put("/api/workflows/bad-cron")
+        mvc.perform(put("/api/workflows/bad-cron").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"x\",\"nodes\":[{\"id\":\"s\",\"type\":\"trigger\",\"params\":{\"cron\":\"her gün\"}}]}"))
                 .andExpect(status().isBadRequest())

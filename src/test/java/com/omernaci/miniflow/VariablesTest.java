@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Map;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -88,26 +89,26 @@ class VariablesTest {
 
     @Test
     void variablesPage() throws Exception {
-        mvc.perform(post("/variables").param("name", "sayfaTest").param("value", "deger-123").param("description", "açıklama"))
+        mvc.perform(post("/variables").with(admin()).param("name", "sayfaTest").param("value", "deger-123").param("description", "açıklama"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attributeExists("success"));
 
-        mvc.perform(get("/variables"))
+        mvc.perform(get("/variables").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("sayfaTest")))
                 .andExpect(content().string(containsString("deger-123")))
                 .andExpect(content().string(containsString("{{ vars.sayfaTest }}")));
 
-        mvc.perform(get("/variables").param("edit", "sayfaTest"))
+        mvc.perform(get("/variables").with(admin()).param("edit", "sayfaTest"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("value=\"sayfaTest\"")));
 
-        mvc.perform(post("/variables").param("name", "gecersiz-ad"))
+        mvc.perform(post("/variables").with(admin()).param("name", "gecersiz-ad"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attributeExists("error"))
                 .andExpect(flash().attributeExists("form"));
 
-        mvc.perform(post("/variables/sayfaTest/delete"))
+        mvc.perform(post("/variables/sayfaTest/delete").with(admin()))
                 .andExpect(status().is3xxRedirection());
         assertThat(variables.get("sayfaTest")).isEmpty();
     }

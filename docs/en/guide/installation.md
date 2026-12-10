@@ -7,9 +7,14 @@
 
 ## Start
 ```bash
+export MINIFLOW_ADMIN_PASSWORD='<choose-a-strong-password>'
 ./mvnw spring-boot:run        # http://localhost:8080
 ./mvnw test                  # runs the test suite (no external services needed)
 ```
+
+Sign in as `admin`, or set `MINIFLOW_ADMIN_USERNAME` before starting to choose another username. Set
+`MINIFLOW_API_TOKEN` to a separate secret (for example, the output of `openssl rand -hex 32`) for scripts
+and authenticated webhooks or scrapes. Keep these settings in the process environment for JAR, IDE, and Docker launches.
 
 On the first start, the MiniFlow monitoring workflows in src/main/resources/workflows (stats, error alert, weekly summary) 
 are loaded; they need PostgreSQL and the miniflow-db / slack credentials. Data is kept in ./data/
@@ -62,6 +67,11 @@ Docker Compose reads values from your local `.env` file.
 | Env variable | Default | Meaning |
 |---|---|---|
 | `MINIFLOW_PORT` | `8080` | HTTP port |
+| `MINIFLOW_ADMIN_USERNAME` | `admin` | Username for the single UI administrator |
+| `MINIFLOW_ADMIN_PASSWORD` | required | Password for UI sign-in. MiniFlow requires a non-blank value at startup |
+| `MINIFLOW_API_TOKEN` | unset | Bearer token for API clients, protected webhooks, and protected Prometheus scrapes. Set it to enable token access |
+| `MINIFLOW_WEBHOOK_PUBLIC` | `true` | Allow anonymous `/webhook/**` requests. Set `false` to require the bearer token |
+| `MINIFLOW_PROMETHEUS_PUBLIC` | `false` | Set `true` to allow anonymous `/actuator/prometheus` scrapes |
 | `MINIFLOW_DB_URL` | H2 file `./data/miniflow` (PostgreSQL `localhost:5432/miniflow` with the `postgres` profile) | JDBC URL |
 | `MINIFLOW_DB_USERNAME` | `sa` / `miniflow` | Database user |
 | `MINIFLOW_DB_PASSWORD` | empty for H2, **required** for PostgreSQL | Database password |
@@ -71,7 +81,7 @@ Docker Compose reads values from your local `.env` file.
 | `MINIFLOW_SEED_EXAMPLES` | `true` | Load starter workflows into an empty database |
 | `MINIFLOW_SEED_LOCATION` | `classpath:workflows/*.json` | Where the starter workflows are read from (e.g. `file:/opt/miniflow/seed/*.json`) |
 | `MINIFLOW_FILES_DIR` | — | Folder the File node may list and read. Empty disables the File node |
-| `MINIFLOW_H2_CONSOLE` | `false` | Enable the H2 console at `/h2-console` (development only) |
+| `MINIFLOW_H2_CONSOLE` | `false` | Enable the H2 console at `/h2-console` for the signed-in administrator (development only) |
 | `MINIFLOW_VARS_<NAME>` | — | Initial variables, e.g. `MINIFLOW_VARS_GITHUBTOKEN` (see [Variables](variables.md)) |
 
 ## Running the services the examples talk to (optional)

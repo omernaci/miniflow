@@ -51,6 +51,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -458,7 +459,7 @@ class IntegrationNodesTest {
         ), List.of(new Connection("s", "l", null))));
 
         assertThat(listeners.error("dinleyici-test")).isPresent();
-        mvc.perform(get("/").param("q", "dinleyici-test"))
+        mvc.perform(get("/").with(admin()).param("q", "dinleyici-test"))
                 .andExpect(content().string(containsString("rabbitmq · siparisler")))
                 .andExpect(content().string(containsString("not connected")));
 

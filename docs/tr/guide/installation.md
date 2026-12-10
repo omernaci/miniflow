@@ -7,9 +7,15 @@
 
 ## Başlatma
 ```bash
+export MINIFLOW_ADMIN_PASSWORD='<güçlü-bir-parola-seçin>'
 ./mvnw spring-boot:run        # http://localhost:8080
 ./mvnw test                  # testler (dış servis gerekmez)
 ```
+
+`admin` kullanıcısıyla giriş yapın. Kullanıcı adını değiştirmek için uygulamayı başlatmadan önce
+`MINIFLOW_ADMIN_USERNAME` değerini ayarlayın. Betikler, korumalı webhook'lar ve metrik erişimi için
+`MINIFLOW_API_TOKEN` değerine ayrı bir gizli bilgi verin (ör. `openssl rand -hex 32` çıktısı).
+JAR, IDE ve Docker ile başlatırken bu ayarları işlem ortamına verin.
 
 İlk açılışta src/main/resources/workflows içindeki MiniFlow izleme akışları (istatistik, hata alarmı, haftalık özet) 
 yüklenir; bunlar PostgreSQL ve miniflow-db / slack kimlik bilgilerini ister. Veriler ./data/
@@ -62,6 +68,11 @@ Docker Compose değerleri yerel `.env` dosyanızdan okur.
 | Ortam değişkeni | Varsayılan | Anlamı |
 |---|---|---|
 | `MINIFLOW_PORT` | `8080` | HTTP portu |
+| `MINIFLOW_ADMIN_USERNAME` | `admin` | Arayüzdeki tek yönetici hesabının kullanıcı adı |
+| `MINIFLOW_ADMIN_PASSWORD` | zorunlu | Arayüz parolası. MiniFlow'un başlaması için boş olmayan bir değer gerekir |
+| `MINIFLOW_API_TOKEN` | ayarlanmamış | API istemcileri, korumalı webhook'lar ve Prometheus sorguları için bearer token. Token erişimini etkinleştirmek için ayarlayın |
+| `MINIFLOW_WEBHOOK_PUBLIC` | `true` | `/webhook/**` isteklerine anonim erişim verir. `false` olduğunda bearer token gerekir |
+| `MINIFLOW_PROMETHEUS_PUBLIC` | `false` | `/actuator/prometheus` adresine anonim erişim vermek için `true` yapın |
 | `MINIFLOW_DB_URL` | H2 dosyası `./data/miniflow` (`postgres` profilinde `localhost:5432/miniflow`) | JDBC adresi |
 | `MINIFLOW_DB_USERNAME` | `sa` / `miniflow` | Veritabanı kullanıcısı |
 | `MINIFLOW_DB_PASSWORD` | H2 için boş, PostgreSQL için **zorunlu** | Veritabanı şifresi |
@@ -71,7 +82,7 @@ Docker Compose değerleri yerel `.env` dosyanızdan okur.
 | `MINIFLOW_SEED_EXAMPLES` | `true` | Boş veritabanına başlangıç akışlarını yükle |
 | `MINIFLOW_SEED_LOCATION` | `classpath:workflows/*.json` | Başlangıç akışlarının okunduğu yer (ör. `file:/opt/miniflow/seed/*.json`) |
 | `MINIFLOW_FILES_DIR` | — | File node'unun listeleyip okuyabileceği klasör. Boşsa File node kapalıdır |
-| `MINIFLOW_H2_CONSOLE` | `false` | `/h2-console` adresinde H2 konsolunu açar (yalnızca geliştirme) |
+| `MINIFLOW_H2_CONSOLE` | `false` | Giriş yapmış yönetici için `/h2-console` adresinde H2 konsolunu açar (yalnızca geliştirme) |
 | `MINIFLOW_VARS_<AD>` | — | Başlangıç değişkenleri, ör. `MINIFLOW_VARS_GITHUBTOKEN` ([Değişkenler](variables.md)) |
 
 Arayüzü Türkçe açmak için: `MINIFLOW_DEFAULT_LOCALE=tr ./mvnw spring-boot:run` (veya sağ üstten **TR**).
