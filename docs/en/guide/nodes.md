@@ -6,6 +6,7 @@
 | `set` | Add / change fields | `values`, `keepInput` (default true) | input + values |
 | `if` | Branch true/false | `condition` | input, branch `true`/`false` |
 | `switch` | Branch by value, one output per case | `value`, `cases`, `ignoreCase` (default false) | input, branch = the matching case or `default` |
+| `respond` | Define the webhook HTTP response | `status` (default 200), `headers`, `body` (text → `text/plain`, otherwise JSON, unless `Content-Type` is set) | `status`, `headers`, `body` |
 | `loop` | Run the `item` branch once per list element | `items`, `maxItems` (default 100) | `done`: `items` (last output of each iteration), `count` |
 | `aggregate` | Summarise a list | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (dotted path), `separator` | `result`, `count` (+`counts` for groupBy) |
 | `dedupe` | Branch new/seen | `key` | input, branch `new`/`seen` |
