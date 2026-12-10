@@ -2,6 +2,8 @@ package com.omernaci.miniflow.execution;
 
 import com.omernaci.miniflow.config.MiniFlowProperties;
 import com.omernaci.miniflow.engine.ExecutionContext.StepLog;
+import com.omernaci.miniflow.engine.WorkflowEngine.Continuation;
+import com.omernaci.miniflow.workflow.Workflow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -17,6 +19,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.node.StringNode;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -39,9 +42,29 @@ public class ExecutionStore {
         this.props = props;
     }
 
-    public void add(Execution ex) {
-        repository.save(new ExecutionEntity(ex.id(), ex.workflowId(), ex.workflowName(), ex.mode(), ex.status(),
-                ex.startedAt(), ex.durationMs(), toJson(ex.trigger()), toJson(ex.steps())));
+    void add(Execution ex, String checkpointJson) {
+        repository.save(new ExecutionEntity(ex, toJson(ex.trigger()), toJson(ex.steps()), checkpointJson));
+    }
+
+    record Checkpoint(Workflow workflow, Map<String, Object> trigger, List<StepLog> steps,
+                      Continuation continuation, boolean dispatchErrors) {
+    }
+
+    String writeCheckpoint(Checkpoint checkpoint) {
+        // History may truncate large values. A continuation needs the original data.
+        return mapper.writeValueAsString(checkpoint);
+    }
+
+    Checkpoint readCheckpoint(ExecutionEntity execution) {
+        return mapper.readValue(execution.getCheckpointJson(), Checkpoint.class);
+    }
+
+    Optional<ExecutionEntity> lock(String id) {
+        return repository.lockById(id);
+    }
+
+    List<ExecutionRepository.DueWait> dueWaits(Instant now) {
+        return repository.dueWaits(now, PageRequest.of(0, 50));
     }
 
     public List<Execution> recent(int limit) {
@@ -137,8 +160,10 @@ public class ExecutionStore {
                     : stepsJson.startsWith("{")
                     ? List.of(new StepLog("-", "history", "ERROR", null, null, stepsJson, 0))
                     : mapper.readValue(stepsJson, STEPS);
+            Execution.Waiting waiting = e.getWaitId() == null ? null
+                    : new Execution.Waiting(e.getWaitId(), e.getWaitingNodeId(), e.getResumeAt());
             return new Execution(e.getId(), e.getWorkflowId(), e.getWorkflowName(), e.getRunMode(), e.getStatus(),
-                    e.getStartedAt(), e.getDurationMs(), trigger, steps);
+                    e.getStartedAt(), e.getDurationMs(), trigger, steps, waiting);
         } catch (JacksonException ex) {
             throw new IllegalStateException("Could not read execution record: " + e.getId(), ex);
         }

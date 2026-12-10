@@ -1,15 +1,19 @@
 package com.omernaci.miniflow.execution;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface ExecutionRepository extends JpaRepository<ExecutionEntity, String> {
 
@@ -25,14 +29,27 @@ public interface ExecutionRepository extends JpaRepository<ExecutionEntity, Stri
                                  @Param("mode") String mode, Pageable pageable);
 
     @Query("select e.workflowId, e.workflowName, e.status, e.runMode, e.startedAt, e.durationMs"
-            + " from ExecutionEntity e where e.startedAt >= :since")
+            + " from ExecutionEntity e where e.startedAt >= :since and e.status <> 'WAITING'")
     List<Object[]> statsSince(@Param("since") LocalDateTime since);
 
     List<ExecutionEntity> findByStatusOrderByStartedAtDesc(String status, Pageable pageable);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from ExecutionEntity e where e.id = :id")
+    Optional<ExecutionEntity> lockById(@Param("id") String id);
+
+    interface DueWait {
+        String getId();
+        String getWaitId();
+    }
+
+    @Query("select e.id as id, e.waitId as waitId from ExecutionEntity e"
+            + " where e.status = 'WAITING' and e.resumeAt <= :now order by e.resumeAt, e.id")
+    List<DueWait> dueWaits(@Param("now") Instant now, Pageable pageable);
+
     @Transactional
     @Modifying
-    @Query("delete from ExecutionEntity e where e.startedAt < :before")
+    @Query("delete from ExecutionEntity e where e.startedAt < :before and e.status <> 'WAITING'")
     int deleteOlderThan(@Param("before") LocalDateTime before);
 
     @Transactional

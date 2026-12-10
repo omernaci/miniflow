@@ -19,6 +19,8 @@ public interface NodeExecutor {
      * @param params node parameters processed by {@link #resolveParams}
      * @param input  output of the previous node
      * @param ctx    execution context with the outputs of all nodes run so far
+     * @return the output or a pause created by {@link NodeResult#suspend()} or
+     *         {@link NodeResult#suspendUntil}
      */
     NodeResult execute(Map<String, Object> params, Map<String, Object> input, ExecutionContext ctx);
 

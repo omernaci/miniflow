@@ -11,6 +11,7 @@
 | `aggregate` | Summarise a list | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (dotted path), `separator` | `result`, `count` (+`counts` for groupBy) |
 | `dedupe` | Branch new/seen | `key` | input, branch `new`/`seen` |
 | `wait` | Pause | `seconds` (0–300) | input |
+| `waitUntil` | Pause until a date and time or for a duration, including across restarts | `at`, `plus` | input |
 | `http` | HTTP request | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, `items` with pagination, `error` for connection failures with `failOnError: false` |
 | `log` | Write to application log | `message` | input + `logged` |
 | `metric` | Write a Prometheus metric | `metric` (counter, gauge, histogram), `name` (`miniflow_` is prepended), `labels`, `value` (counter: default 1), `buckets` (histogram), `description` | input + `metric` (`type`, `name`, `labels`, `value`) |
@@ -37,6 +38,16 @@ Notes:
 - **Metrics:** the `metric` node feeds business numbers into Prometheus, scraped from `/actuator/prometheus` (the only actuator endpoint exposed). `counter` adds `value`, `gauge` sets it, `histogram` records one observation (`_count`, `_sum`, `_max`, plus `_bucket` series when `buckets` is set, e.g. `[10, 50, 100]`). Example: `{ "id": "count-order", "type": "metric", "params": { "metric": "counter", "name": "orders_total", "labels": { "status": "{{ input.status }}" }, "value": 1 } }` → `miniflow_orders_total{status="paid"}`. Names and label names may contain only letters, digits and `_`; a name must always be used with the same type and label names; at most 10 labels, values up to 200 characters.
 - ⚠️ **High-cardinality labels:** every distinct combination of label values is a separate time series kept in memory and in Prometheus. Use labels with a small, fixed set of values (`status`, `region`, `channel`) — never user IDs, order numbers, e-mails, URLs, timestamps or amounts (put amounts in `value`). MiniFlow stops creating new series after `MINIFLOW_METRIC_MAX_SERIES` (default 1000) and the node fails with an error; existing series keep working.
 - Error messages never include URLs, so webhook URLs and tokens don't leak into history.
+
+## Wait until
+
+Set `at` to an ISO-8601 date and time such as `2027-01-15T09:00:00Z`. A date and time without an offset uses the server's time zone. Set `plus` on its own to wait from when the node runs, for example `PT2H` or `P3D`. Specify both to add the duration to the given time.
+
+```json
+{ "type": "waitUntil", "params": { "at": "{{ trigger.createdAt }}", "plus": "P3D" } }
+```
+
+Durations use fixed days of 24 hours. A time that has already arrived continues immediately. A suspended execution shows `WAITING` and resumes under the same execution ID using the saved workflow definition and progress. If MiniFlow was offline when the wait ended, it resumes after startup.
 
 ## HTTP pagination
 

@@ -13,6 +13,8 @@ import com.omernaci.miniflow.workflow.Workflow.NodeDef;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -21,6 +23,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -40,7 +43,7 @@ public class WorkflowEngine {
         log.info("Registered node types: {}", executors.keySet());
     }
 
-    private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "respond", "http", "ai",
+    private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "waitUntil", "respond", "http", "ai",
             "email", "slack", "github", "googleSheets", "database", "spreadsheet", "file", "rss",
             "redis", "rabbitmq", "kafka", "metric", "log");
 
@@ -59,82 +62,127 @@ public class WorkflowEngine {
     }
 
     public ExecutionContext run(Workflow workflow, Map<String, Object> triggerData, String mode) {
-        ExecutionContext ctx = new ExecutionContext(workflow.id(), mode, triggerData);
-        Deque<Pending> queue = new ArrayDeque<>();
-        queue.add(new Pending(workflow.startNode().id(), ctx.trigger()));
-        drain(workflow, queue, ctx, new int[]{0});
+        return run(workflow, triggerData, mode, UUID.randomUUID().toString());
+    }
+
+    public ExecutionContext run(Workflow workflow, Map<String, Object> triggerData, String mode, String executionId) {
+        ExecutionContext ctx = new ExecutionContext(executionId, workflow.id(), mode, triggerData);
+        Deque<Frame> frames = new ArrayDeque<>();
+        Frame root = new Frame(null);
+        root.queue.add(new Pending(workflow.startNode().id(), ctx.trigger()));
+        frames.add(root);
+        drain(workflow, frames, ctx, 0);
         return ctx;
     }
 
-    /**
-     * Runs nodes until the queue is empty. Returns the output of the last node that ran (used as the result
-     * of a loop iteration), or {@code null} when a node failed without an error branch.
-     */
-    private Branch drain(Workflow workflow, Deque<Pending> queue, ExecutionContext ctx, int[] stepCount) {
-        Map<String, Object> last = null;
-        boolean failed = false;
-        while (!queue.isEmpty()) {
-            if (++stepCount[0] > MAX_STEPS) {
+    public boolean hasOutput(Workflow workflow, String nodeId, String branch) {
+        return workflow.node(nodeId)
+                .map(node -> executors.get(node.type()))
+                .filter(executor -> executor.outputs().contains(branch))
+                .isPresent();
+    }
+
+    // The caller locks the checkpoint. Nodes keep their usual transaction boundaries.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ExecutionContext resume(Workflow workflow, String executionId, String mode, Map<String, Object> trigger,
+                                   List<ExecutionContext.StepLog> steps, Continuation continuation,
+                                   String branch, Map<String, Object> data) {
+        ExecutionContext ctx = new ExecutionContext(executionId, workflow.id(), mode, trigger);
+        steps.forEach(ctx::record);
+        Deque<Frame> frames = new ArrayDeque<>();
+        for (FrameState state : continuation.frames()) {
+            frames.addLast(Frame.restore(state));
+            if (state.loop() != null) {
+                enterLoopItem(state.loop(), ctx);
+            }
+        }
+        Pending paused = continuation.paused();
+        Map<String, Object> output = new LinkedHashMap<>();
+        if (paused.input() != null) {
+            output.putAll(paused.input());
+        }
+        output.putAll(data);
+        ctx.completeWaiting(branch, output);
+        enqueue(workflow, frames.getLast(), paused.nodeId(), branch, output);
+        drain(workflow, frames, ctx, continuation.stepCount());
+        return ctx;
+    }
+
+    private void drain(Workflow workflow, Deque<Frame> frames, ExecutionContext ctx, int stepCount) {
+        while (!frames.isEmpty()) {
+            Frame current = frames.getLast();
+            Pending pending = current.queue.poll();
+            if (pending == null) {
+                frames.removeLast();
+                if (current.loop != null) {
+                    finishIteration(workflow, frames, current, ctx);
+                }
+                continue;
+            }
+            if (++stepCount > MAX_STEPS) {
                 throw new MiniFlowException("error.engine.maxSteps", MAX_STEPS);
             }
-            Pending current = queue.poll();
-            NodeDef node = workflow.node(current.nodeId())
-                    .orElseThrow(() -> new MiniFlowException("error.engine.nodeNotFound", current.nodeId()));
+            NodeDef node = workflow.node(pending.nodeId())
+                    .orElseThrow(() -> new MiniFlowException("error.engine.nodeNotFound", pending.nodeId()));
 
             boolean errorHandled = node.continuesOnError()
                     && !workflow.nextNodes(node.id(), NodeDef.ERROR_BRANCH).isEmpty();
-            NodeResult result = executeNode(node, current.input(), ctx, errorHandled);
+            NodeResult result = executeNode(node, pending.input(), ctx, errorHandled);
             if (result == null) {
-                failed = true;
-                continue;
-            }
-            if (LoopNode.TYPE.equals(node.type()) && LoopNode.ITEM.equals(result.branch())) {
-                result = runLoop(workflow, node, result, ctx, stepCount);
-                if (result == null) {
-                    failed = true;
-                    continue;
-                }
-            }
-            last = result.output();
-            for (String next : workflow.nextNodes(node.id(), result.branch())) {
-                queue.add(new Pending(next, result.output()));
+                current.failed = true;
+            } else if (result.waiting() != null) {
+                ctx.suspend(new Continuation(pending, result.waiting(),
+                        frames.stream().map(Frame::snapshot).toList(), stepCount));
+                return;
+            } else if (LoopNode.TYPE.equals(node.type()) && LoopNode.ITEM.equals(result.branch())) {
+                LoopIteration loop = new LoopIteration(node.id(), (List<?>) result.output().get("items"),
+                        List.of(), System.currentTimeMillis());
+                advanceLoop(workflow, frames, loop, ctx);
+            } else {
+                enqueue(workflow, current, node.id(), result.branch(), result.output());
             }
         }
-        return new Branch(last, failed);
     }
 
-    /** Runs the {@code item} branch once per item and returns the {@code done} result with all item outputs. */
-    private NodeResult runLoop(Workflow workflow, NodeDef loop, NodeResult started, ExecutionContext ctx,
-                               int[] stepCount) {
-        List<?> items = (List<?>) started.output().get("items");
-        List<String> body = workflow.nextNodes(loop.id(), LoopNode.ITEM);
-        List<Object> results = new ArrayList<>();
-        long start = System.currentTimeMillis();
-        for (int i = 0; i < items.size(); i++) {
-            Object item = items.get(i);
-            ctx.enterLoopItem(i, items.size(), item);
-            Branch iteration;
-            try {
-                Deque<Pending> queue = new ArrayDeque<>();
-                body.forEach(next -> queue.add(new Pending(next, LoopNode.itemInput(item))));
-                iteration = drain(workflow, queue, ctx, stepCount);
-            } finally {
-                ctx.exitLoopItem();
-            }
-            if (iteration.failed()) {
-                String error = Messages.get("error.loop.itemFailed", i + 1, items.size());
-                ctx.record(new ExecutionContext.StepLog(loop.id(), loop.type(), "ERROR", null, null, error,
-                        System.currentTimeMillis() - start, 1));
-                return null;
-            }
-            results.add(iteration.output() == null ? LoopNode.itemInput(item) : iteration.output());
+    private static void finishIteration(Workflow workflow, Deque<Frame> frames, Frame iteration, ExecutionContext ctx) {
+        LoopIteration loop = iteration.loop;
+        ctx.exitLoopItem();
+        if (iteration.failed) {
+            String error = Messages.get("error.loop.itemFailed", loop.results().size() + 1, loop.items().size());
+            ctx.record(new ExecutionContext.StepLog(loop.nodeId(), LoopNode.TYPE, "ERROR", null, null, error,
+                    System.currentTimeMillis() - loop.startedAtMillis()));
+            frames.getLast().failed = true;
+            return;
         }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("items", results);
-        out.put("count", results.size());
-        ctx.record(new ExecutionContext.StepLog(loop.id(), loop.type(), "SUCCESS", LoopNode.DONE, out, null,
-                System.currentTimeMillis() - start, 1));
-        return NodeResult.branch(out, LoopNode.DONE);
+        loop.results().add(iteration.output == null ? LoopNode.itemInput(loop.item()) : iteration.output);
+        advanceLoop(workflow, frames, loop, ctx);
+    }
+
+    private static void advanceLoop(Workflow workflow, Deque<Frame> frames, LoopIteration loop, ExecutionContext ctx) {
+        if (loop.results().size() < loop.items().size()) {
+            enterLoopItem(loop, ctx);
+            Frame iteration = new Frame(loop);
+            enqueue(workflow, iteration, loop.nodeId(), LoopNode.ITEM, LoopNode.itemInput(loop.item()));
+            frames.addLast(iteration);
+            return;
+        }
+        Map<String, Object> output = new LinkedHashMap<>();
+        output.put("items", loop.results());
+        output.put("count", loop.results().size());
+        ctx.record(new ExecutionContext.StepLog(loop.nodeId(), LoopNode.TYPE, "SUCCESS", LoopNode.DONE, output, null,
+                System.currentTimeMillis() - loop.startedAtMillis()));
+        enqueue(workflow, frames.getLast(), loop.nodeId(), LoopNode.DONE, output);
+    }
+
+    private static void enterLoopItem(LoopIteration loop, ExecutionContext ctx) {
+        ctx.enterLoopItem(loop.results().size(), loop.items().size(), loop.item());
+    }
+
+    private static void enqueue(Workflow workflow, Frame frame, String nodeId, String branch, Map<String, Object> output) {
+        frame.output = output;
+        for (String next : workflow.nextNodes(nodeId, branch)) {
+            frame.queue.add(new Pending(next, output));
+        }
     }
 
     private NodeResult executeNode(NodeDef node, Map<String, Object> input, ExecutionContext ctx,
@@ -152,7 +200,11 @@ public class WorkflowEngine {
             try {
                 Map<String, Object> params = executor.resolveParams(node.params(), p -> expressions.resolve(p, input, ctx));
                 NodeResult result = executor.execute(params, input, ctx);
-                ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), "SUCCESS", result.branch(),
+                NodeResult.Wait wait = result.waiting();
+                if (wait != null && wait.resumeAt() != null && !executor.outputs().contains(wait.timerBranch())) {
+                    throw new MiniFlowException("error.execution.resumeBranch", wait.timerBranch());
+                }
+                ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), wait == null ? "SUCCESS" : "WAITING", result.branch(),
                         result.output(), null, System.currentTimeMillis() - start, attempt));
                 return result;
             } catch (Exception e) {
@@ -190,9 +242,46 @@ public class WorkflowEngine {
         }
     }
 
-    private record Pending(String nodeId, Map<String, Object> input) {
+    public record Continuation(Pending paused, NodeResult.Wait waiting, List<FrameState> frames, int stepCount) {
     }
 
-    private record Branch(Map<String, Object> output, boolean failed) {
+    public record Pending(String nodeId, Map<String, Object> input) {
+    }
+
+    /** One queue for the root run or the current iteration of an enclosing loop. */
+    public record FrameState(List<Pending> queue, Map<String, Object> output, boolean failed, LoopIteration loop) {
+    }
+
+    public record LoopIteration(String nodeId, List<?> items, List<Map<String, Object>> results, long startedAtMillis) {
+        public LoopIteration {
+            results = new ArrayList<>(results);
+        }
+
+        Object item() {
+            return items.get(results.size());
+        }
+    }
+
+    private static final class Frame {
+        private final Deque<Pending> queue = new ArrayDeque<>();
+        private final LoopIteration loop;
+        private Map<String, Object> output;
+        private boolean failed;
+
+        private Frame(LoopIteration loop) {
+            this.loop = loop;
+        }
+
+        private static Frame restore(FrameState state) {
+            Frame frame = new Frame(state.loop());
+            frame.queue.addAll(state.queue());
+            frame.output = state.output();
+            frame.failed = state.failed();
+            return frame;
+        }
+
+        private FrameState snapshot() {
+            return new FrameState(List.copyOf(queue), output, failed, loop);
+        }
     }
 }

@@ -11,6 +11,7 @@
 | `aggregate` | Bir listeyi özetler | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (noktalı yol), `separator` | `result`, `count` (groupBy için ayrıca `counts`) |
 | `dedupe` | new/seen dallanma | `key` | girdi, dal `new`/`seen` |
 | `wait` | Bekler | `seconds` (0–300) | girdi |
+| `waitUntil` | Belirtilen zamana kadar veya verilen süre boyunca bekler, yeniden başlatıldığında devam eder | `at`, `plus` | girdi |
 | `http` | HTTP isteği | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, sayfalama varsa `items`, `failOnError: false` ile bağlantı hatalarında `error` |
 | `log` | Uygulama loguna yazar | `message` | girdi + `logged` |
 | `metric` | Prometheus metriği yazar | `metric` (counter, gauge, histogram), `name` (başına `miniflow_` eklenir), `labels`, `value` (counter: varsayılan 1), `buckets` (histogram), `description` | girdi + `metric` (`type`, `name`, `labels`, `value`) |
@@ -35,6 +36,16 @@ Notlar:
 - **Yapay zekâ `json: true`:** `system` içinde tam JSON biçimini tarif edin; çözülmüş nesne `data` alanındadır.
 - **HTTP ile izleme:** `"failOnError": false` ile 4xx/5xx *ve* bağlantı hataları akışı durdurmaz; `{{ !input.ok }}` ile kontrol edin.
 - Hata mesajlarına URL yazılmaz; webhook adresleri ve token'lar geçmişe sızmaz.
+
+## Zamana kadar bekleme
+
+`at` alanı `2027-01-15T09:00:00Z` gibi bir ISO-8601 tarih ve saati alır. Saat dilimi ofseti verilmezse sunucunun saat dilimi kullanılır. Düğümün çalıştığı andan itibaren beklemek için yalnızca `plus` alanını kullanın (`PT2H` veya `P3D` gibi). İki alan da verilirse süre belirtilen zamana eklenir.
+
+```json
+{ "type": "waitUntil", "params": { "at": "{{ trigger.createdAt }}", "plus": "P3D" } }
+```
+
+Süre hesabında bir gün 24 saattir. Bekleme zamanı geldiyse akış hemen devam eder. Bekleyen yürütmenin durumu `WAITING` olur. Akış, kaydedilen tanım ve ilerleme üzerinden aynı yürütme kimliğiyle devam eder. Bekleme süresi MiniFlow kapalıyken dolarsa yürütme MiniFlow açıldığında devam eder.
 
 ## HTTP sayfalama
 
