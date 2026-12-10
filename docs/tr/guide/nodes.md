@@ -13,6 +13,7 @@
 | `wait` | Bekler | `seconds` (0–300) | girdi |
 | `http` | HTTP isteği | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError` | `status`, `ok`, `body` (`failOnError:false` ve çağrı başarısızsa `error`) |
 | `log` | Uygulama loguna yazar | `message` | girdi + `logged` |
+| `metric` | Prometheus metriği yazar | `metric` (counter, gauge, histogram), `name` (başına `miniflow_` eklenir), `labels`, `value` (counter: varsayılan 1), `buckets` (histogram), `description` | girdi + `metric` (`type`, `name`, `labels`, `value`) |
 | `slack` | Kanala mesaj | `credential`, `text` | `sent`, `status` |
 | `email` | SMTP ile gönderir | `credential`, `to`, `cc`, `subject`, `text`, `html` (bool), `attachments` | `sent` |
 | `database` | SQL çalıştırır | `credential`, `query`, `params`, `maxRows` | SELECT: `rows`, `count`, `first`; diğer: `updated` |
@@ -34,3 +35,5 @@ Notlar:
 - **Yapay zekâ `json: true`:** `system` içinde tam JSON biçimini tarif edin; çözülmüş nesne `data` alanındadır.
 - **HTTP ile izleme:** `"failOnError": false` ile 4xx/5xx *ve* bağlantı hataları akışı durdurmaz; `{{ !input.ok }}` ile kontrol edin.
 - Hata mesajlarına URL yazılmaz; webhook adresleri ve token'lar geçmişe sızmaz.
+- **Metrikler:** `metric` düğümü iş metriklerini Prometheus'a aktarır; `/actuator/prometheus` adresinden okunur (dışarı açılan tek actuator uç noktası). `counter` değeri ekler, `gauge` değeri ayarlar, `histogram` bir gözlem kaydeder (`_count`, `_sum`, `_max`; `buckets` verilirse ör. `[10, 50, 100]` ayrıca `_bucket` serileri). Örnek: `{ "id": "count-order", "type": "metric", "params": { "metric": "counter", "name": "orders_total", "labels": { "status": "{{ input.status }}" }, "value": 1 } }` → `miniflow_orders_total{status="paid"}`. Ad ve etiket adlarında yalnızca harf, rakam ve `_` olabilir; bir ad her zaman aynı tür ve etiket adlarıyla kullanılmalı; en fazla 10 etiket, değerler en fazla 200 karakter.
+- ⚠️ **Yüksek kardinaliteli etiketler:** etiket değerlerinin her farklı birleşimi bellekte ve Prometheus'ta ayrı bir zaman serisidir. Az sayıda sabit değeri olan etiketler kullanın (`status`, `region`, `channel`) — kullanıcı ID'si, sipariş numarası, e-posta, URL, zaman damgası veya tutar asla kullanmayın (tutarları `value` ile verin). MiniFlow `MINIFLOW_METRIC_MAX_SERIES` (varsayılan 1000) seriden sonra yeni seri oluşturmaz ve düğüm hata verir; mevcut seriler çalışmaya devam eder.
