@@ -1,5 +1,6 @@
 package com.omernaci.miniflow.config;
 
+import com.omernaci.miniflow.api.SlackApprovalController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -35,6 +36,7 @@ public class I18nConfig implements WebMvcConfigurer {
         LocaleChangeInterceptor interceptor = new LocaleChangeInterceptor();
         interceptor.setParamName("lang");
         interceptor.setIgnoreInvalidLocale(true);
-        registry.addInterceptor(interceptor);
+        // Reading the lang form parameter would consume the raw body Slack signs.
+        registry.addInterceptor(interceptor).excludePathPatterns(SlackApprovalController.CALLBACK_PATH);
     }
 }

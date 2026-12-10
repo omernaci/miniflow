@@ -1,7 +1,9 @@
 package com.omernaci.miniflow.config;
 
+import com.omernaci.miniflow.api.SlackApprovalController;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.h2console.autoconfigure.H2ConsoleProperties;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.boot.security.autoconfigure.web.servlet.PathRequest;
@@ -9,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -40,6 +43,7 @@ import java.security.MessageDigest;
 import static jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED;
 
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class SecurityConfig {
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -64,9 +68,12 @@ public class SecurityConfig {
     @Order(1)
     SecurityFilterChain integrations(HttpSecurity http, MiniFlowSecurityProperties properties) throws Exception {
         RequestMatcher api = PATHS.matcher("/api/**");
+        RequestMatcher slackApproval = PATHS.matcher(HttpMethod.POST, SlackApprovalController.CALLBACK_PATH);
         RequestMatcher webhooks = PATHS.matcher("/webhook/**");
         RequestMatcher prometheus = EndpointRequest.to("prometheus");
-        RequestMatcher publicEndpoints = request -> (properties.webhookPublic() && webhooks.matches(request))
+        // Slack authenticates these callbacks with a signature over the raw form body.
+        RequestMatcher publicEndpoints = request -> slackApproval.matches(request)
+                || (properties.webhookPublic() && webhooks.matches(request))
                 || (properties.prometheusPublic() && prometheus.matches(request));
         // The editor uses the form session and goes through the CSRF-protected browser chain.
         RequestMatcher apiClient = request -> api.matches(request)
@@ -78,7 +85,7 @@ public class SecurityConfig {
         AuthenticationFilter bearer = bearerAuthentication(properties, challenge);
         bearer.setRequestMatcher(new NegatedRequestMatcher(publicEndpoints));
 
-        return http.securityMatcher(new OrRequestMatcher(apiClient, webhooks, prometheus))
+        return http.securityMatcher(new OrRequestMatcher(apiClient, slackApproval, webhooks, prometheus))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(challenge))

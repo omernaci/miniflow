@@ -11,6 +11,7 @@
 | `aggregate` | Bir listeyi özetler | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (noktalı yol), `separator` | `result`, `count` (groupBy için ayrıca `counts`) |
 | `dedupe` | new/seen dallanma | `key` | girdi, dal `new`/`seen` |
 | `wait` | Bekler | `seconds` (0–300) | girdi |
+| `approval` | Slack’te onay veya ret bekler | `credential`, `text`, `approvers`, `timeoutHours` (varsayılan 24) | girdi + `decision`, `decidedBy`, `decidedAt`; dallar `approved`, `rejected`, `timeout` |
 | `http` | HTTP isteği | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, sayfalama varsa `items`, `failOnError: false` ile bağlantı hatalarında `error` |
 | `log` | Uygulama loguna yazar | `message` | girdi + `logged` |
 | `metric` | Prometheus metriği yazar | `metric` (counter, gauge, histogram), `name` (başına `miniflow_` eklenir), `labels`, `value` (counter: varsayılan 1), `buckets` (histogram), `description` | girdi + `metric` (`type`, `name`, `labels`, `value`) |
@@ -35,6 +36,18 @@ Notlar:
 - **Yapay zekâ `json: true`:** `system` içinde tam JSON biçimini tarif edin; çözülmüş nesne `data` alanındadır.
 - **HTTP ile izleme:** `"failOnError": false` ile 4xx/5xx *ve* bağlantı hataları akışı durdurmaz; `{{ !input.ok }}` ile kontrol edin.
 - Hata mesajlarına URL yazılmaz; webhook adresleri ve token'lar geçmişe sızmaz.
+
+## Slack onayları
+
+1. Aynı Slack uygulamasında **Incoming Webhooks** ve **Interactivity** özelliklerini açın. Interactivity Request URL alanına `https://MINIFLOW-ADRESINIZ/api/approvals/slack` girin. Slack bu HTTPS adresine erişebilmelidir. [Slack etkileşim ayarları](https://docs.slack.dev/interactivity/handling-user-interaction/)
+2. MiniFlow’da kanalın `webhookUrl` adresini ve Slack uygulamasının **Basic Information** bölümündeki `signingSecret` anahtarını içeren bir Slack kimlik bilgisi oluşturun. Slack üye kimliklerini virgülle ayırarak **Varsayılan onaylayanlar** alanına girin. Düğümdeki `approvers` listesi bu ayarı geçersiz kılar.
+3. `approved`, `rejected` ve `timeout` çıkışlarını ilgili adımlara bağlayın.
+
+```json
+{ "id": "approve", "type": "approval", "params": { "credential": "slack", "text": "{{ input.amount }} TL iade edilsin mi?", "timeoutHours": 24 } }
+```
+
+İlk geçerli karar veya süre sonuna kadar çalıştırma `WAITING` durumundadır. Sunucu yeniden başlatılsa bile kaydedilen akış devam eder. Geçmişte `decision` sonucu, `decidedBy` Slack üye kimliği (süre dolduğunda `null`) ve `decidedAt` UTC zaman damgası görünür.
 
 ## HTTP sayfalama
 

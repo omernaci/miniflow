@@ -6,12 +6,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "executions", indexes = {
         @Index(name = "idx_exec_started", columnList = "started_at"),
-        @Index(name = "idx_exec_workflow", columnList = "workflow_id, started_at")
+        @Index(name = "idx_exec_workflow", columnList = "workflow_id, started_at"),
+        @Index(name = "idx_exec_resume", columnList = "status, resume_at"),
+        @Index(name = "idx_exec_approval_ready", columnList = "approval_ready_at")
 })
 public class ExecutionEntity {
 
@@ -43,20 +46,45 @@ public class ExecutionEntity {
     @Column(name = "steps_json", columnDefinition = "text")
     private String stepsJson;
 
+    @Column(name = "wait_id", length = 36)
+    private String waitId;
+
+    @Column(name = "waiting_node_id")
+    private String waitingNodeId;
+
+    @Column(name = "resume_at")
+    private Instant resumeAt;
+
+    @Column(name = "checkpoint_json", columnDefinition = "text")
+    private String checkpointJson;
+
+    @Column(name = "approval_ready_at")
+    private Instant approvalReadyAt;
+
+    @Column(name = "approval_decision_json", columnDefinition = "text")
+    private String approvalDecisionJson;
+
     protected ExecutionEntity() {
     }
 
-    public ExecutionEntity(String id, String workflowId, String workflowName, String runMode, String status,
-                           LocalDateTime startedAt, long durationMs, String triggerJson, String stepsJson) {
-        this.id = id;
-        this.workflowId = workflowId;
-        this.workflowName = workflowName;
-        this.runMode = runMode;
-        this.status = status;
-        this.startedAt = startedAt;
-        this.durationMs = durationMs;
+    ExecutionEntity(Execution execution, String triggerJson, String stepsJson, String checkpointJson,
+                    Instant approvalReadyAt) {
+        this.id = execution.id();
+        this.workflowId = execution.workflowId();
+        this.workflowName = execution.workflowName();
+        this.runMode = execution.mode();
+        this.status = execution.status();
+        this.startedAt = execution.startedAt();
+        this.durationMs = execution.durationMs();
         this.triggerJson = triggerJson;
         this.stepsJson = stepsJson;
+        this.checkpointJson = checkpointJson;
+        this.approvalReadyAt = approvalReadyAt;
+        if (execution.waiting() != null) {
+            this.waitId = execution.waiting().id();
+            this.waitingNodeId = execution.waiting().nodeId();
+            this.resumeAt = execution.waiting().resumeAt();
+        }
     }
 
     public String getId() { return id; }
@@ -68,4 +96,15 @@ public class ExecutionEntity {
     public long getDurationMs() { return durationMs; }
     public String getTriggerJson() { return triggerJson; }
     public String getStepsJson() { return stepsJson; }
+    public String getWaitId() { return waitId; }
+    public String getWaitingNodeId() { return waitingNodeId; }
+    public Instant getResumeAt() { return resumeAt; }
+    public String getCheckpointJson() { return checkpointJson; }
+
+    Instant getApprovalReadyAt() { return approvalReadyAt; }
+    String getApprovalDecisionJson() { return approvalDecisionJson; }
+
+    void markApprovalSent() {
+        approvalReadyAt = resumeAt;
+    }
 }

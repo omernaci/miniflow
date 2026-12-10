@@ -2,6 +2,9 @@ package com.omernaci.miniflow.execution;
 
 import com.omernaci.miniflow.config.MiniFlowProperties;
 import com.omernaci.miniflow.engine.ExecutionContext.StepLog;
+import com.omernaci.miniflow.engine.WorkflowEngine.Continuation;
+import com.omernaci.miniflow.node.notify.ApprovalRequest;
+import com.omernaci.miniflow.workflow.Workflow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -17,6 +20,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.node.StringNode;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -39,9 +43,50 @@ public class ExecutionStore {
         this.props = props;
     }
 
-    public void add(Execution ex) {
-        repository.save(new ExecutionEntity(ex.id(), ex.workflowId(), ex.workflowName(), ex.mode(), ex.status(),
-                ex.startedAt(), ex.durationMs(), toJson(ex.trigger()), toJson(ex.steps())));
+    void add(Execution ex, String checkpointJson, Instant approvalReadyAt) {
+        repository.save(new ExecutionEntity(ex, toJson(ex.trigger()), toJson(ex.steps()), checkpointJson, approvalReadyAt));
+    }
+
+    record Checkpoint(Workflow workflow, Map<String, Object> trigger, List<StepLog> steps,
+                      Continuation continuation, boolean dispatchErrors) {
+    }
+
+    String writeCheckpoint(Checkpoint checkpoint) {
+        // History may truncate large values. A continuation needs the original data.
+        return mapper.writeValueAsString(checkpoint);
+    }
+
+    Checkpoint readCheckpoint(ExecutionEntity execution) {
+        return mapper.readValue(execution.getCheckpointJson(), Checkpoint.class);
+    }
+
+    Optional<ExecutionEntity> lock(String id) {
+        return repository.lockById(id);
+    }
+
+    List<ExecutionRepository.DueWait> dueWaits(Instant now) {
+        return repository.dueWaits(now, PageRequest.of(0, 50));
+    }
+
+    record Decision(String branch, String userId, Instant at) {
+    }
+
+    Optional<ApprovalRequest> pendingApproval(String id, String waitId) {
+        return repository.findById(id)
+                .filter(entity -> waitId.equals(entity.getWaitId()) && entity.getApprovalReadyAt() != null)
+                .map(entity -> readCheckpoint(entity).continuation().waiting().approval());
+    }
+
+    void recordApproval(String id, String waitId, Decision decision) {
+        repository.decideApproval(id, waitId, mapper.writeValueAsString(decision), decision.at());
+    }
+
+    Decision decision(ExecutionEntity entity) {
+        return mapper.readValue(entity.getApprovalDecisionJson(), Decision.class);
+    }
+
+    List<String> readyApprovals(int limit) {
+        return repository.readyApprovals(Instant.now(), PageRequest.of(0, limit));
     }
 
     public List<Execution> recent(int limit) {
@@ -137,8 +182,10 @@ public class ExecutionStore {
                     : stepsJson.startsWith("{")
                     ? List.of(new StepLog("-", "history", "ERROR", null, null, stepsJson, 0))
                     : mapper.readValue(stepsJson, STEPS);
+            Execution.Waiting waiting = e.getWaitId() == null ? null
+                    : new Execution.Waiting(e.getWaitId(), e.getWaitingNodeId(), e.getResumeAt());
             return new Execution(e.getId(), e.getWorkflowId(), e.getWorkflowName(), e.getRunMode(), e.getStatus(),
-                    e.getStartedAt(), e.getDurationMs(), trigger, steps);
+                    e.getStartedAt(), e.getDurationMs(), trigger, steps, waiting);
         } catch (JacksonException ex) {
             throw new IllegalStateException("Could not read execution record: " + e.getId(), ex);
         }
