@@ -248,6 +248,7 @@ pre.json {
 .type-database { --c: #1d4ed8; }
 .type-rss { --c: #f97316; }
 .type-log { --c: #64748b; }
+.type-metric { --c: #e6522c; }
 
 #drawflow {
     position: relative;
