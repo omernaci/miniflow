@@ -1,0 +1,75 @@
+{
+  "uid": "miniflow-overview",
+  "title": "MiniFlow Overview",
+  "schemaVersion": 39,
+  "tags": ["miniflow"],
+  "timezone": "browser",
+  "time": {"from": "now-1h", "to": "now"},
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Workflow executions",
+      "description": "Successful and failed runs per workflow since MiniFlow started.",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "miniflow-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (workflow) (miniflow_executions_total{job=\"miniflow\"})",
+          "legendFormat": "{{workflow}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Workflow failures",
+      "description": "Failed runs per workflow since MiniFlow started. Workflows with only successful runs show zero.",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "miniflow-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (workflow) (miniflow_executions_total{job=\"miniflow\",status=\"error\"}) or (0 * sum by (workflow) (miniflow_executions_total{job=\"miniflow\"}))",
+          "legendFormat": "{{workflow}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Workflow duration (p95)",
+      "description": "Estimated 95th percentile per workflow since MiniFlow started, calculated from duration histogram buckets.",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "miniflow-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (workflow, le) (miniflow_execution_duration_seconds_bucket{job=\"miniflow\"}))",
+          "legendFormat": "{{workflow}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Orders by status (example)",
+      "description": "The sample workflow increments miniflow_orders_total. Import and run examples/workflows/monitoring-orders.json to populate this panel.",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "miniflow-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (miniflow_orders_total{job=\"miniflow\"})",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    }
+  ]
+}
