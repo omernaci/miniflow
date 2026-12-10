@@ -8,7 +8,7 @@
 | POST | `/api/workflows/{id}/run` | Manuel çalıştır; gövde = tetikleyici verisi (pasifken de çalışır) |
 | GET | `/api/executions`, `/api/executions/{id}` | Son 50 çalıştırma / tek çalıştırma |
 | GET | `/api/node-types` | Kayıtlı düğüm tipleri |
-| GET / POST | `/webhook/{path}` | Webhook tetikleyici (akış aktif olmalı) |
+| GET / POST | `/webhook/{path}` | Webhook tetikleyici (akış aktif olmalı). Son düğümün çıktısıyla `{ executionId, status, data }` döner; bir `respond` düğümü çalıştıysa ve yürütme başarılıysa son `respond` düğümünün yanıtı döner |
 | GET | `/workflows/{id}/export`, `/workflows/export` | JSON indir |
 
 API hata mesajları seçili dili izler (`miniflow-lang` çerezi veya `?lang=`).

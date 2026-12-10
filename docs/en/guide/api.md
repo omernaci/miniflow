@@ -8,7 +8,7 @@
 | POST | `/api/workflows/{id}/run` | Manual run; body = trigger data (works when inactive) |
 | GET | `/api/executions`, `/api/executions/{id}` | Last 50 executions / one execution |
 | GET | `/api/node-types` | Registered node types |
-| GET / POST | `/webhook/{path}` | Webhook trigger (workflow must be active) |
+| GET / POST | `/webhook/{path}` | Webhook trigger (workflow must be active). Returns `{ executionId, status, data }` with the last node output, or the response of the last `respond` node when one ran and the execution succeeded |
 | GET | `/workflows/{id}/export`, `/workflows/export` | Download JSON |
 
 API error messages follow the selected language (`miniflow-lang` cookie or `?lang=`).

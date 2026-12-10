@@ -2,18 +2,21 @@ package com.omernaci.miniflow.api;
 
 import com.omernaci.miniflow.common.exception.MiniFlowException;
 import com.omernaci.miniflow.common.i18n.Messages;
+import com.omernaci.miniflow.engine.ExecutionContext.StepLog;
 import com.omernaci.miniflow.engine.WorkflowEngine;
 import com.omernaci.miniflow.engine.expression.ExpressionResolver;
 import com.omernaci.miniflow.execution.Execution;
 import com.omernaci.miniflow.execution.ExecutionService;
 import com.omernaci.miniflow.execution.ExecutionStore;
 import com.omernaci.miniflow.node.NodeTypeInfo;
+import com.omernaci.miniflow.node.core.RespondNode;
 import com.omernaci.miniflow.variable.VariableService;
 import com.omernaci.miniflow.workflow.Workflow;
 import com.omernaci.miniflow.workflow.WorkflowService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -138,7 +141,7 @@ public class WorkflowApiController {
     }
 
     @PostMapping("/webhook/{path}")
-    public ResponseEntity<WebhookResponse> webhookPost(@PathVariable String path, HttpServletRequest request)
+    public ResponseEntity<?> webhookPost(@PathVariable String path, HttpServletRequest request)
             throws IOException {
         Workflow wf = activeWebhook(path);
         Map<String, Object> data;
@@ -158,7 +161,7 @@ public class WorkflowApiController {
     }
 
     @GetMapping("/webhook/{path}")
-    public ResponseEntity<WebhookResponse> webhookGet(@PathVariable String path,
+    public ResponseEntity<?> webhookGet(@PathVariable String path,
                                                       @RequestParam Map<String, String> query,
                                                       HttpServletRequest request) {
         Workflow wf = activeWebhook(path);
@@ -236,12 +239,41 @@ public class WorkflowApiController {
         }
     }
 
-    private ResponseEntity<WebhookResponse> execute(Workflow wf, Map<String, Object> data) {
+    private ResponseEntity<?> execute(Workflow wf, Map<String, Object> data) {
         Execution ex = executions.run(wf, data, "webhook");
+        if ("SUCCESS".equals(ex.status())) {
+            Optional<StepLog> respond = ex.steps().stream()
+                    .filter(s -> RespondNode.TYPE.equals(s.type()) && "SUCCESS".equals(s.status()) && s.output() != null)
+                    .reduce((first, second) -> second);
+            if (respond.isPresent()) {
+                return customResponse(ex, respond.get().output());
+            }
+        }
         var last = ex.steps().isEmpty() ? null : ex.steps().get(ex.steps().size() - 1);
         Object payload = last == null ? null : (last.error() != null ? Map.of("error", last.error()) : last.output());
         HttpStatus status = "SUCCESS".equals(ex.status()) ? HttpStatus.OK : HttpStatus.INTERNAL_SERVER_ERROR;
         return ResponseEntity.status(status).body(new WebhookResponse(ex.id(), ex.status(), payload));
+    }
+
+    /** The response defined by a {@code respond} node: text bodies as text/plain, others as JSON. */
+    private ResponseEntity<String> customResponse(Execution ex, Map<String, Object> response) {
+        int status = response.get("status") instanceof Number n ? n.intValue() : RespondNode.DEFAULT_STATUS;
+        HttpHeaders headers = new HttpHeaders();
+        if (response.get("headers") instanceof Map<?, ?> map) {
+            map.forEach((k, v) -> headers.set(String.valueOf(k), String.valueOf(v)));
+        }
+        headers.set("X-MiniFlow-Execution-Id", ex.id());
+        Object value = response.get("body");
+        if (value == null) {
+            return ResponseEntity.status(status).headers(headers).build();
+        }
+        boolean text = value instanceof String;
+        if (headers.getContentType() == null) {
+            headers.setContentType(text ? new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8)
+                    : MediaType.APPLICATION_JSON);
+        }
+        String body = text ? (String) value : mapper.writeValueAsString(value);
+        return ResponseEntity.status(status).headers(headers).body(body);
     }
 
     public record WebhookResponse(String executionId, String status, Object data) {

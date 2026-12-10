@@ -6,6 +6,7 @@
 | `set` | Alan ekler / değiştirir | `values`, `keepInput` (varsayılan true) | girdi + values |
 | `if` | true/false dallanma | `condition` | girdi, dal `true`/`false` |
 | `switch` | Değere göre dallanma, her case için bir çıkış | `value`, `cases`, `ignoreCase` (varsayılan false) | girdi, dal = eşleşen case veya `default` |
+| `respond` | Webhook HTTP yanıtını belirler | `status` (varsayılan 200), `headers`, `body` (metin → `text/plain`, diğerleri JSON; `Content-Type` verilirse o kullanılır) | `status`, `headers`, `body` |
 | `loop` | `item` dalını listedeki her eleman için çalıştırır | `items`, `maxItems` (varsayılan 100) | `done`: `items` (her turun son çıktısı), `count` |
 | `aggregate` | Bir listeyi özetler | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (noktalı yol), `separator` | `result`, `count` (groupBy için ayrıca `counts`) |
 | `dedupe` | new/seen dallanma | `key` | girdi, dal `new`/`seen` |
