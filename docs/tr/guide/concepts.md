@@ -123,6 +123,23 @@ Hata çıkışına `error` (mesaj), `nodeId`, `type`, `attempts` ve `input` (hat
 denemeden sonra geçilir. Hata bu şekilde ele alındığında çalıştırma başarılı sayılır ve hatalı adım `→ error` ile
 işaretlenir. `error` çıkışına hiçbir şey bağlı değilse akış eskisi gibi durur.
 
+## Hata akışı
+
+Bir akış başarısız olduğunda başka bir akışı çalıştırmak için akışın JSON tanımına `errorWorkflow` ekleyin.
+
+```json
+{ "id": "order-pipeline", "errorWorkflow": "on-error-notify" }
+```
+
+Kendi hata akışı tanımlanmamış akışlar için `miniflow.error-workflow=on-error-notify` veya
+`MINIFLOW_ERROR_WORKFLOW=on-error-notify` ayarını kullanın. Hata akışı kendi tetikleyici düğümünden başlar ve
+`workflowId`, `workflowName`, `executionId`, `nodeId` ve `error` alanlarını tetikleyici verisi olarak alır.
+Tetikleyiciden sonraki düğümde `{{ trigger.executionId }}` veya `{{ input.error }}` gibi ifadeler kullanabilirsiniz.
+`nodeId`, hatası işlenmeyen ilk adımın kimliğidir. Motor düzeyindeki hatalarda `-` değerini alır.
+
+MiniFlow başarısız çalıştırmayı kaydettikten sonra hata akışını eşzamanlı çalıştırır. Hata akışı geçmişte
+`error` kipinde ayrı bir kayıt olarak görünür. Bu çalıştırma da başarısız olursa zincir sona erer.
+
 ## Çalıştırma geçmişi
 Her çalıştırma düğüm düğüm durum, dal, çıktı, hata ve süreyle saklanır. 20.000 karakteri aşan metinler (ör. dosya içeriği) geçmişte kısaltılır.
 `Authorization` ve `Cookie` başlıkları asla yazılmaz. Geçmiş `execution-retention-days` gün sonra silinir.
