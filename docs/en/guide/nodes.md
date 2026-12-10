@@ -11,7 +11,7 @@
 | `aggregate` | Summarise a list | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (dotted path), `separator` | `result`, `count` (+`counts` for groupBy) |
 | `dedupe` | Branch new/seen | `key` | input, branch `new`/`seen` |
 | `wait` | Pause | `seconds` (0–300) | input |
-| `http` | HTTP request | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError` | `status`, `ok`, `body` (+`error` when `failOnError:false` and the call failed) |
+| `http` | HTTP request | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, `items` with pagination, `error` for connection failures with `failOnError: false` |
 | `log` | Write to application log | `message` | input + `logged` |
 | `slack` | Post to a channel | `credential`, `text` | `sent`, `status` |
 | `email` | Send via SMTP | `credential`, `to`, `cc`, `subject`, `text`, `html` (bool), `attachments` | `sent` |
@@ -34,3 +34,22 @@ Notes:
 - **AI with `json: true`:** describe the exact JSON shape in `system`; the parsed object is in `data`.
 - **HTTP monitoring:** use `"failOnError": false` so 4xx/5xx *and* connection errors don't stop the flow; check `{{ !input.ok }}`.
 - Error messages never include URLs, so webhook URLs and tokens don't leak into history.
+
+## HTTP pagination
+
+Set the optional `pagination` object to combine items from successive responses.
+
+```json
+{
+  "url": "https://api.github.com/repos/owner/repo/issues",
+  "pagination": {"mode": "link-header", "maxPages": 10, "itemsPath": "body"}
+}
+```
+
+- `link-header` follows the URL with `rel="next"` in the response's `Link` header.
+- `next-url` evaluates `nextUrl` after each response. For example, use `"nextUrl": "{{ response?.body?.nextUrl }}"`. A null or blank result ends pagination.
+- `page` sets the query parameter named by `pageParam` (default `page`) to 1 on the first request and increments it until a page returns zero items.
+
+`maxPages` defaults to 10 and counts the first request. Use `itemsPath` to select the JSON array from each response, for example `body.data.items` for a nested list. The default `body` selects an array returned directly in the body.
+
+The output contains the combined array in `items`, in request order. `status`, `ok` and `body` describe the final response. With `failOnError: false`, a failed request ends pagination and returns the items already collected. Pagination reuses the configured headers, credentials and request body for continuation URLs on the original origin.

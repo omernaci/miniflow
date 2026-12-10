@@ -150,7 +150,7 @@ public class WorkflowEngine {
         int maxAttempts = retry == null ? 1 : retry.times() + 1;
         for (int attempt = 1; ; attempt++) {
             try {
-                Map<String, Object> params = expressions.resolve(node.params(), input, ctx);
+                Map<String, Object> params = executor.resolveParams(node.params(), p -> expressions.resolve(p, input, ctx));
                 NodeResult result = executor.execute(params, input, ctx);
                 ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), "SUCCESS", result.branch(),
                         result.output(), null, System.currentTimeMillis() - start, attempt));

@@ -11,7 +11,7 @@
 | `aggregate` | Bir listeyi özetler | `items`, `mode` (collect, count, sum, avg, min, max, groupBy, join, unique), `field` (noktalı yol), `separator` | `result`, `count` (groupBy için ayrıca `counts`) |
 | `dedupe` | new/seen dallanma | `key` | girdi, dal `new`/`seen` |
 | `wait` | Bekler | `seconds` (0–300) | girdi |
-| `http` | HTTP isteği | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError` | `status`, `ok`, `body` (`failOnError:false` ve çağrı başarısızsa `error`) |
+| `http` | HTTP isteği | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, sayfalama varsa `items`, `failOnError: false` ile bağlantı hatalarında `error` |
 | `log` | Uygulama loguna yazar | `message` | girdi + `logged` |
 | `slack` | Kanala mesaj | `credential`, `text` | `sent`, `status` |
 | `email` | SMTP ile gönderir | `credential`, `to`, `cc`, `subject`, `text`, `html` (bool), `attachments` | `sent` |
@@ -34,3 +34,22 @@ Notlar:
 - **Yapay zekâ `json: true`:** `system` içinde tam JSON biçimini tarif edin; çözülmüş nesne `data` alanındadır.
 - **HTTP ile izleme:** `"failOnError": false` ile 4xx/5xx *ve* bağlantı hataları akışı durdurmaz; `{{ !input.ok }}` ile kontrol edin.
 - Hata mesajlarına URL yazılmaz; webhook adresleri ve token'lar geçmişe sızmaz.
+
+## HTTP sayfalama
+
+Ardışık yanıtlardaki öğeleri birleştirmek için isteğe bağlı `pagination` nesnesini kullanın.
+
+```json
+{
+  "url": "https://api.github.com/repos/owner/repo/issues",
+  "pagination": {"mode": "link-header", "maxPages": 10, "itemsPath": "body"}
+}
+```
+
+- `link-header` yanıtın `Link` başlığında `rel="next"` ile belirtilen adresi izler.
+- `next-url` her yanıttan sonra `nextUrl` ifadesini değerlendirir. Örneğin `"nextUrl": "{{ response?.body?.nextUrl }}"` kullanılabilir. Sonuç null veya boşsa sayfalama biter.
+- `page` ilk istekte `pageParam` ile belirtilen sorgu parametresini (varsayılan `page`) 1 olarak ayarlar ve boş bir sayfa gelene kadar artırır.
+
+`maxPages` varsayılan olarak 10'dur ve ilk isteği de sayar. Her yanıttaki JSON dizisini `itemsPath` ile seçin. Örneğin iç içe bir liste için `body.data.items` kullanılabilir. Varsayılan `body`, doğrudan yanıt gövdesinde dönen diziyi seçer.
+
+Birleştirilen dizi, istek sırasıyla `items` alanında döner. `status`, `ok` ve `body` son yanıtı gösterir. `failOnError: false` ayarında başarısız bir istek sayfalamayı sonlandırır ve o ana kadar toplanan öğeler döner. Sayfalama, ilk URL ile aynı kaynaktaki devam adresleri için ayarlanan başlıkları, kimlik bilgilerini ve istek gövdesini yeniden kullanır.
