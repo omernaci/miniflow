@@ -1,21 +1,31 @@
 package com.omernaci.miniflow.execution;
 
+import com.omernaci.miniflow.common.i18n.Messages;
 import com.omernaci.miniflow.config.MiniFlowProperties;
 import com.omernaci.miniflow.engine.ExecutionContext;
 import com.omernaci.miniflow.engine.ExecutionContext.StepLog;
 import com.omernaci.miniflow.engine.WorkflowEngine;
+import com.omernaci.miniflow.execution.ExecutionStore.Checkpoint;
 import com.omernaci.miniflow.workflow.Workflow;
 import com.omernaci.miniflow.workflow.WorkflowService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Service
 public class ExecutionService {
@@ -27,14 +37,17 @@ public class ExecutionService {
     private final WorkflowService workflows;
     private final MiniFlowProperties props;
     private final ExecutionMetrics metrics;
+    private final TransactionTemplate transaction;
 
     public ExecutionService(WorkflowEngine engine, ExecutionStore store, WorkflowService workflows,
-                            MiniFlowProperties props, ExecutionMetrics metrics) {
+                            MiniFlowProperties props, ExecutionMetrics metrics, PlatformTransactionManager transactions) {
         this.engine = engine;
         this.store = store;
         this.workflows = workflows;
         this.props = props;
         this.metrics = metrics;
+        this.transaction = new TransactionTemplate(transactions);
+        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public Execution run(Workflow wf, Map<String, Object> data, String mode) {
@@ -43,28 +56,119 @@ public class ExecutionService {
 
     private Execution run(Workflow wf, Map<String, Object> data, String mode, boolean dispatchErrors) {
         Map<String, Object> trigger = data == null ? Map.of() : data;
-        LocalDateTime startedAt = LocalDateTime.now();
-        long t0 = System.nanoTime();
+        String id = UUID.randomUUID().toString();
+        Run run = new Run(id, wf, mode, LocalDateTime.now(), 0, trigger, List.of(), dispatchErrors);
+        return finish(persist(run, () -> engine.run(wf, trigger, mode, id)));
+    }
 
-        List<StepLog> steps;
+    public Execution resume(String id, String waitId, String branch, Map<String, Object> data) {
+        return resume(id, waitId, StringUtils.hasText(branch) ? branch : "main", data == null ? Map.of() : data, false);
+    }
+
+    private Execution resume(String id, String waitId, String branch, Map<String, Object> data, boolean timer) {
+        Recorded recorded = transaction.execute(status -> {
+            ExecutionEntity entity = store.lock(id)
+                    .orElseThrow(() -> new ResumeRejected(ResumeRejection.NOT_FOUND, "error.notFound.execution", id));
+            if (!Execution.WAITING.equals(entity.getStatus()) || !entity.getWaitId().equals(waitId)) {
+                throw new ResumeRejected(ResumeRejection.CONFLICT, "error.execution.waitChanged", id);
+            }
+            Checkpoint saved = store.readCheckpoint(entity);
+            var continuation = saved.continuation();
+            var waiting = continuation.waiting();
+            // Once the deadline passes, the timer owns this wait even before the next poll.
+            boolean due = waiting.resumeAt() != null && !waiting.resumeAt().isAfter(Instant.now());
+            if (timer != due) {
+                throw new ResumeRejected(ResumeRejection.CONFLICT, "error.execution.waitChanged", id);
+            }
+            String output = timer ? waiting.timerBranch() : branch;
+            if (!engine.hasOutput(saved.workflow(), continuation.paused().nodeId(), output)) {
+                throw new ResumeRejected(ResumeRejection.INVALID_BRANCH, "error.execution.resumeBranch", output);
+            }
+            Run run = new Run(id, saved.workflow(), entity.getRunMode(), entity.getStartedAt(),
+                    entity.getDurationMs(), saved.trigger(), saved.steps(), saved.dispatchErrors());
+            return persist(run, () -> engine.resume(run.workflow(), id, run.mode(), run.trigger(), run.steps(),
+                    continuation, output, data));
+        });
+        return finish(recorded);
+    }
+
+    @Scheduled(fixedDelay = 1000)
+    public void resumeDue() {
+        for (var wait : store.dueWaits(Instant.now())) {
+            try {
+                resume(wait.getId(), wait.getWaitId(), null, Map.of(), true);
+            } catch (ResumeRejected ignored) {
+                // Another worker may already have resumed this wait.
+            } catch (Exception e) {
+                log.error("Could not resume execution '{}'", wait.getId(), e);
+            }
+        }
+    }
+
+    private Recorded persist(Run run, Supplier<ExecutionContext> execute) {
+        long t0 = System.nanoTime();
+        List<StepLog> steps = new ArrayList<>(run.steps());
+        Execution.Waiting waiting = null;
+        String checkpoint = null;
         try {
-            ExecutionContext ctx = engine.run(wf, trigger, mode);
-            steps = List.copyOf(ctx.steps());
+            ExecutionContext ctx = execute.get();
+            steps = ctx.steps();
+            var continuation = ctx.continuation();
+            if (continuation != null) {
+                checkpoint = store.writeCheckpoint(new Checkpoint(run.workflow(), ctx.trigger(),
+                        steps, continuation, run.dispatchErrors()));
+                waiting = new Execution.Waiting(continuation.waiting().id(), continuation.paused().nodeId(),
+                        continuation.waiting().resumeAt());
+            }
         } catch (Exception e) {
-            steps = List.of(new StepLog("-", "engine", "ERROR", null, null, e.getMessage(), 0));
+            if (!steps.isEmpty() && Execution.WAITING.equals(steps.getLast().status())) {
+                steps.removeLast();
+            }
+            steps.add(new StepLog("-", "engine", "ERROR", null, null, e.getMessage(), 0));
         }
 
-        long elapsed = System.nanoTime() - t0;
+        long elapsed = TimeUnit.MILLISECONDS.toNanos(run.durationMs()) + System.nanoTime() - t0;
         StepLog failure = steps.stream().filter(StepLog::failed).findFirst().orElse(null);
-        String status = failure != null ? "ERROR" : "SUCCESS";
-        metrics.record(wf.id(), status, mode, elapsed);
-        Execution execution = new Execution(UUID.randomUUID().toString(), wf.id(), wf.name(), mode,
-                status, startedAt, elapsed / 1_000_000, trigger, steps);
-        store.add(execution);
-        if (dispatchErrors && failure != null) {
-            runErrorWorkflow(wf, execution, failure);
+        String status = waiting != null ? Execution.WAITING : failure != null ? "ERROR" : "SUCCESS";
+        Execution execution = new Execution(run.id(), run.workflow().id(), run.workflow().name(), run.mode(),
+                status, run.startedAt(), TimeUnit.NANOSECONDS.toMillis(elapsed), run.trigger(), List.copyOf(steps), waiting);
+        store.add(execution, checkpoint);
+        return new Recorded(run, execution, failure, elapsed);
+    }
+
+    private Execution finish(Recorded recorded) {
+        Execution execution = recorded.execution();
+        if (execution.waiting() == null) {
+            metrics.record(execution.workflowId(), execution.status(), execution.mode(), recorded.elapsed());
+            if (recorded.run().dispatchErrors() && recorded.failure() != null) {
+                runErrorWorkflow(recorded.run().workflow(), execution, recorded.failure());
+            }
         }
         return execution;
+    }
+
+    private record Run(String id, Workflow workflow, String mode, LocalDateTime startedAt, long durationMs,
+                       Map<String, Object> trigger, List<StepLog> steps, boolean dispatchErrors) {
+    }
+
+    private record Recorded(Run run, Execution execution, StepLog failure, long elapsed) {
+    }
+
+    public enum ResumeRejection {
+        NOT_FOUND, CONFLICT, INVALID_BRANCH
+    }
+
+    public static class ResumeRejected extends RuntimeException {
+        private final ResumeRejection reason;
+
+        ResumeRejected(ResumeRejection reason, String message, Object... args) {
+            super(Messages.get(message, args));
+            this.reason = reason;
+        }
+
+        public ResumeRejection reason() {
+            return reason;
+        }
     }
 
     private void runErrorWorkflow(Workflow workflow, Execution source, StepLog failure) {
