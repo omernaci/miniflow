@@ -10,3 +10,15 @@ Checklist:
 - [ ] Webhooks run synchronously — move slow work behind a queue (see export-request/worker).
 - [ ] Use Flyway/Liquibase instead of `ddl-auto=update` if you need controlled schema changes.
 - [ ] Watch the logs (`miniflow.log-node` logger for `log` nodes) and the Executions page.
+
+## Metrics
+
+MiniFlow exposes Prometheus metrics at `/actuator/prometheus` (endpoints are set with `MINIFLOW_ACTUATOR_ENDPOINTS`, default `health,prometheus`):
+
+| Metric | Type | Labels |
+|---|---|---|
+| `miniflow_executions_total` | counter | `workflow`, `status` (`success`/`error`), `mode` (`manual`, `webhook`, `schedule`, `queue`, …) |
+| `miniflow_execution_duration_seconds` | histogram | `workflow`, `status`, `mode` |
+| `miniflow_queue_listener_status` | gauge (1 = listening, 0 = failed) | `workflow`, `type` (`rabbitmq`/`kafka`/`redis`) |
+
+Do not expose `/actuator` publicly; restrict it in your reverse proxy.

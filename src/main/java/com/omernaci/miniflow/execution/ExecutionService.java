@@ -16,10 +16,12 @@ public class ExecutionService {
 
     private final WorkflowEngine engine;
     private final ExecutionStore store;
+    private final ExecutionMetrics metrics;
 
-    public ExecutionService(WorkflowEngine engine, ExecutionStore store) {
+    public ExecutionService(WorkflowEngine engine, ExecutionStore store, ExecutionMetrics metrics) {
         this.engine = engine;
         this.store = store;
+        this.metrics = metrics;
     }
 
     public Execution run(Workflow wf, Map<String, Object> data, String mode) {
@@ -35,10 +37,12 @@ public class ExecutionService {
             steps = List.of(new StepLog("-", "engine", "ERROR", null, null, e.getMessage(), 0));
         }
 
+        long elapsed = System.nanoTime() - t0;
         boolean failed = steps.stream().anyMatch(StepLog::failed);
+        String status = failed ? "ERROR" : "SUCCESS";
+        metrics.record(wf.id(), status, mode, elapsed);
         Execution execution = new Execution(UUID.randomUUID().toString(), wf.id(), wf.name(), mode,
-                failed ? "ERROR" : "SUCCESS", startedAt, (System.nanoTime() - t0) / 1_000_000,
-                trigger, steps);
+                status, startedAt, elapsed / 1_000_000, trigger, steps);
         store.add(execution);
         return execution;
     }

@@ -10,3 +10,15 @@ Kontrol listesi:
 - [ ] Webhook'lar senkron çalışır — yavaş işleri kuyruğa alın (bkz. export-request/worker).
 - [ ] Kontrollü şema değişikliği için `ddl-auto=update` yerine Flyway/Liquibase kullanın.
 - [ ] Logları (`log` düğümleri için `miniflow.log-node`) ve Çalıştırmalar sayfasını izleyin.
+
+## Metrikler
+
+MiniFlow, Prometheus metriklerini `/actuator/prometheus` adresinde sunar (uç noktalar `MINIFLOW_ACTUATOR_ENDPOINTS` ile ayarlanır, varsayılan `health,prometheus`):
+
+| Metrik | Tür | Etiketler |
+|---|---|---|
+| `miniflow_executions_total` | sayaç | `workflow`, `status` (`success`/`error`), `mode` (`manual`, `webhook`, `schedule`, `queue`, …) |
+| `miniflow_execution_duration_seconds` | histogram | `workflow`, `status`, `mode` |
+| `miniflow_queue_listener_status` | gösterge (1 = dinliyor, 0 = hata) | `workflow`, `type` (`rabbitmq`/`kafka`/`redis`) |
+
+`/actuator` uç noktasını herkese açmayın; ters vekil sunucuda erişimi kısıtlayın.
