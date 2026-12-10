@@ -11,3 +11,15 @@ Checklist:
 - [ ] Use Flyway/Liquibase instead of `ddl-auto=update` if you need controlled schema changes.
 - [ ] Scrape `/actuator/prometheus` (JVM, HTTP and `metric` node metrics); it is the only actuator endpoint exposed — keep it behind the proxy/VPN, not public. Avoid high-cardinality labels in `metric` nodes.
 - [ ] Watch the logs (`miniflow.log-node` logger for `log` nodes) and the Executions page.
+
+## Metrics
+
+MiniFlow exposes Prometheus metrics at `/actuator/prometheus`:
+
+| Metric | Type | Labels |
+|---|---|---|
+| `miniflow_executions_total` | counter | `workflow`, `status` (`success`/`error`), `mode` (`manual`, `webhook`, `schedule`, `queue`, …) |
+| `miniflow_execution_duration_seconds` | histogram | `workflow`, `status`, `mode` |
+| `miniflow_queue_listener_status` | gauge (1 = listening, 0 = failed) | `workflow`, `type` (`rabbitmq`/`kafka`/`redis`) |
+
+Do not expose `/actuator` publicly; restrict it in your reverse proxy.

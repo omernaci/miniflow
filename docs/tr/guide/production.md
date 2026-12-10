@@ -11,3 +11,15 @@ Kontrol listesi:
 - [ ] Kontrollü şema değişikliği için `ddl-auto=update` yerine Flyway/Liquibase kullanın.
 - [ ] `/actuator/prometheus` adresini Prometheus ile okuyun (JVM, HTTP ve `metric` düğümü metrikleri); dışarı açılan tek actuator uç noktasıdır — herkese açık değil, proxy/VPN arkasında tutun. `metric` düğümlerinde yüksek kardinaliteli etiketlerden kaçının.
 - [ ] Logları (`log` düğümleri için `miniflow.log-node`) ve Çalıştırmalar sayfasını izleyin.
+
+## Metrikler
+
+MiniFlow, Prometheus metriklerini `/actuator/prometheus` adresinde sunar:
+
+| Metrik | Tür | Etiketler |
+|---|---|---|
+| `miniflow_executions_total` | sayaç | `workflow`, `status` (`success`/`error`), `mode` (`manual`, `webhook`, `schedule`, `queue`, …) |
+| `miniflow_execution_duration_seconds` | histogram | `workflow`, `status`, `mode` |
+| `miniflow_queue_listener_status` | gösterge (1 = dinliyor, 0 = hata) | `workflow`, `type` (`rabbitmq`/`kafka`/`redis`) |
+
+`/actuator` uç noktasını herkese açmayın; ters vekil sunucuda erişimi kısıtlayın.

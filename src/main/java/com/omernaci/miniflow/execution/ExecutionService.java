@@ -26,13 +26,15 @@ public class ExecutionService {
     private final ExecutionStore store;
     private final WorkflowService workflows;
     private final MiniFlowProperties props;
+    private final ExecutionMetrics metrics;
 
     public ExecutionService(WorkflowEngine engine, ExecutionStore store, WorkflowService workflows,
-                            MiniFlowProperties props) {
+                            MiniFlowProperties props, ExecutionMetrics metrics) {
         this.engine = engine;
         this.store = store;
         this.workflows = workflows;
         this.props = props;
+        this.metrics = metrics;
     }
 
     public Execution run(Workflow wf, Map<String, Object> data, String mode) {
@@ -52,10 +54,12 @@ public class ExecutionService {
             steps = List.of(new StepLog("-", "engine", "ERROR", null, null, e.getMessage(), 0));
         }
 
+        long elapsed = System.nanoTime() - t0;
         StepLog failure = steps.stream().filter(StepLog::failed).findFirst().orElse(null);
+        String status = failure != null ? "ERROR" : "SUCCESS";
+        metrics.record(wf.id(), status, mode, elapsed);
         Execution execution = new Execution(UUID.randomUUID().toString(), wf.id(), wf.name(), mode,
-                failure != null ? "ERROR" : "SUCCESS", startedAt, (System.nanoTime() - t0) / 1_000_000,
-                trigger, steps);
+                status, startedAt, elapsed / 1_000_000, trigger, steps);
         store.add(execution);
         if (dispatchErrors && failure != null) {
             runErrorWorkflow(wf, execution, failure);
