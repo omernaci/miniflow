@@ -14,6 +14,7 @@ Checklist:
 
 ## Metrics
 
+MiniFlow exposes Prometheus metrics at `/actuator/prometheus` (endpoints are set with `MINIFLOW_ACTUATOR_ENDPOINTS`, default `health,prometheus`):
 MiniFlow exposes Prometheus metrics at `/actuator/prometheus`:
 
 | Metric | Type | Labels |

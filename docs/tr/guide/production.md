@@ -14,6 +14,7 @@ Kontrol listesi:
 
 ## Metrikler
 
+MiniFlow, Prometheus metriklerini `/actuator/prometheus` adresinde sunar (uç noktalar `MINIFLOW_ACTUATOR_ENDPOINTS` ile ayarlanır, varsayılan `health,prometheus`):
 MiniFlow, Prometheus metriklerini `/actuator/prometheus` adresinde sunar:
 
 | Metrik | Tür | Etiketler |
