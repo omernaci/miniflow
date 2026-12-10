@@ -3,6 +3,7 @@ package com.omernaci.miniflow.execution;
 import com.omernaci.miniflow.config.MiniFlowProperties;
 import com.omernaci.miniflow.engine.ExecutionContext.StepLog;
 import com.omernaci.miniflow.engine.WorkflowEngine.Continuation;
+import com.omernaci.miniflow.node.notify.ApprovalRequest;
 import com.omernaci.miniflow.workflow.Workflow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +22,7 @@ import tools.jackson.databind.node.StringNode;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,8 +44,13 @@ public class ExecutionStore {
         this.props = props;
     }
 
-    void add(Execution ex, String checkpointJson) {
-        repository.save(new ExecutionEntity(ex, toJson(ex.trigger()), toJson(ex.steps()), checkpointJson));
+    void add(Execution ex, String checkpointJson, ApprovalRequest approval) {
+        ExecutionEntity entity = new ExecutionEntity(ex, toJson(ex.trigger()), toJson(ex.steps()), checkpointJson);
+        if (approval != null) {
+            Instant now = Instant.now();
+            entity.scheduleApproval(now, now.plus(approval.timeoutHours(), ChronoUnit.HOURS));
+        }
+        repository.save(entity);
     }
 
     record Checkpoint(Workflow workflow, Map<String, Object> trigger, List<StepLog> steps,
@@ -65,6 +72,28 @@ public class ExecutionStore {
 
     List<ExecutionRepository.DueWait> dueWaits(Instant now) {
         return repository.dueWaits(now, PageRequest.of(0, 50));
+    }
+
+    record Decision(String branch, String userId, Instant at) {
+    }
+
+    List<String> readyApprovals(int limit) {
+        return repository.readyApprovals(Instant.now(), PageRequest.of(0, limit));
+    }
+
+    Decision decision(ExecutionEntity entity) {
+        return mapper.readValue(entity.getApprovalDecisionJson(), Decision.class);
+    }
+
+    Optional<ApprovalRequest> pendingApproval(String id, String waitId) {
+        return repository.findById(id)
+                .filter(entity -> Execution.WAITING.equals(entity.getStatus()) && waitId.equals(entity.getWaitId())
+                        && entity.getApprovalExpiresAt() != null && entity.getApprovalDecisionJson() == null)
+                .map(entity -> readCheckpoint(entity).continuation().waiting().approval());
+    }
+
+    void recordApproval(String id, String waitId, Decision decision) {
+        repository.decideApproval(id, waitId, mapper.writeValueAsString(decision), decision.at());
     }
 
     public List<Execution> recent(int limit) {

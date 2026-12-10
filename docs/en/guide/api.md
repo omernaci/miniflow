@@ -1,6 +1,6 @@
 # HTTP API reference
 
-Set `MINIFLOW_API_TOKEN` in the server environment. Send it in the `Authorization` header on requests to `/api/**`.
+Set `MINIFLOW_API_TOKEN` in the server environment. Send it in the `Authorization` header on API client requests.
 
 ```bash
 curl -H "Authorization: Bearer $MINIFLOW_API_TOKEN" http://localhost:8080/api/workflows
@@ -18,6 +18,7 @@ under `/workflows` require a signed-in browser session.
 | POST | `/api/workflows/{id}/run` | Manual run; body = trigger data (works when inactive) |
 | GET | `/api/executions`, `/api/executions/{id}` | Last 50 executions / one execution |
 | POST | `/api/executions/{id}/resume` | Resume a waiting execution on a node's output branch |
+| POST | `/api/approvals/slack` | Receives signed Slack button callbacks for the `approval` node |
 | GET | `/api/node-types` | Registered node types |
 | GET / POST | `/webhook/{path}` | Webhook trigger (workflow must be active). Returns `{ executionId, status, data }` with the last node output, or the response of the last `respond` node when one ran and the execution succeeded |
 | GET | `/workflows/{id}/export`, `/workflows/export` | Download JSON |
@@ -40,6 +41,10 @@ Fields in `data` are optional and override matching fields in the paused node's 
 The response contains the execution with the same ID. Each new pause gets a fresh wait ID. The
 endpoint returns HTTP 409 if the wait ID is stale, the run has finished, or its timer is already due.
 Timers resume on their configured branch, including when they come due while MiniFlow is offline.
+
+[Slack approvals](nodes.md#slack-approvals) resume through a signed Slack callback or when the
+approval deadline passes. The Slack callback uses the app's signing secret in place of
+`MINIFLOW_API_TOKEN`. The generic resume endpoint returns HTTP 409 for Slack approvals.
 
 Node implementations can return `NodeResult.suspend()` for a callback or
 `NodeResult.suspendUntil(instant, branch)` for timed continuation. A callback integration can

@@ -6,6 +6,9 @@ import com.omernaci.miniflow.engine.ExecutionContext;
 import com.omernaci.miniflow.engine.ExecutionContext.StepLog;
 import com.omernaci.miniflow.engine.WorkflowEngine;
 import com.omernaci.miniflow.execution.ExecutionStore.Checkpoint;
+import com.omernaci.miniflow.execution.ExecutionStore.Decision;
+import com.omernaci.miniflow.node.notify.ApprovalRequest;
+import com.omernaci.miniflow.node.notify.SlackApproval;
 import com.omernaci.miniflow.workflow.Workflow;
 import com.omernaci.miniflow.workflow.WorkflowService;
 import org.slf4j.Logger;
@@ -23,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -37,17 +41,23 @@ public class ExecutionService {
     private final WorkflowService workflows;
     private final MiniFlowProperties props;
     private final ExecutionMetrics metrics;
+    private final SlackApproval slack;
     private final TransactionTemplate transaction;
+    private final TransactionTemplate outsideTransaction;
 
     public ExecutionService(WorkflowEngine engine, ExecutionStore store, WorkflowService workflows,
-                            MiniFlowProperties props, ExecutionMetrics metrics, PlatformTransactionManager transactions) {
+                            MiniFlowProperties props, ExecutionMetrics metrics, SlackApproval slack,
+                            PlatformTransactionManager transactions) {
         this.engine = engine;
         this.store = store;
         this.workflows = workflows;
         this.props = props;
         this.metrics = metrics;
+        this.slack = slack;
         this.transaction = new TransactionTemplate(transactions);
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.outsideTransaction = new TransactionTemplate(transactions);
+        this.outsideTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
     }
 
     public Execution run(Workflow wf, Map<String, Object> data, String mode) {
@@ -77,19 +87,71 @@ public class ExecutionService {
             var waiting = continuation.waiting();
             // Once the deadline passes, the timer owns this wait even before the next poll.
             boolean due = waiting.resumeAt() != null && !waiting.resumeAt().isAfter(Instant.now());
-            if (timer != due) {
+            if (waiting.approval() != null || timer != due) {
                 throw new ResumeRejected(ResumeRejection.CONFLICT, "error.execution.waitChanged", id);
             }
             String output = timer ? waiting.timerBranch() : branch;
             if (!engine.hasOutput(saved.workflow(), continuation.paused().nodeId(), output)) {
                 throw new ResumeRejected(ResumeRejection.INVALID_BRANCH, "error.execution.resumeBranch", output);
             }
-            Run run = new Run(id, saved.workflow(), entity.getRunMode(), entity.getStartedAt(),
-                    entity.getDurationMs(), saved.trigger(), saved.steps(), saved.dispatchErrors());
-            return persist(run, () -> engine.resume(run.workflow(), id, run.mode(), run.trigger(), run.steps(),
-                    continuation, output, data));
+            return continueRun(entity, saved, output, data, null);
         });
         return finish(recorded);
+    }
+
+    public Optional<ApprovalRequest> pendingApproval(String id, String waitId) {
+        return store.pendingApproval(id, waitId);
+    }
+
+    public void recordApproval(String id, String waitId, String branch, String userId, Instant at) {
+        store.recordApproval(id, waitId, new Decision(branch, userId, at));
+    }
+
+    void processApproval(String id) {
+        Recorded recorded = transaction.execute(status -> {
+            Instant now = Instant.now();
+            return store.lock(id)
+                    .filter(entity -> entity.getApprovalReadyAt() != null && !entity.getApprovalReadyAt().isAfter(now))
+                    .map(entity -> advanceApproval(entity, Instant.now()))
+                    .orElse(null);
+        });
+        if (recorded != null) {
+            finish(recorded);
+        }
+    }
+
+    private Recorded advanceApproval(ExecutionEntity entity, Instant now) {
+        Checkpoint saved = store.readCheckpoint(entity);
+        Decision decision;
+        if (entity.getApprovalDecisionJson() != null) {
+            decision = store.decision(entity);
+        } else if (!entity.getApprovalExpiresAt().isAfter(now)) {
+            decision = new Decision(ApprovalRequest.TIMEOUT, null, now);
+        } else {
+            try {
+                outsideTransaction.executeWithoutResult(status -> slack.send(entity.getId(), entity.getWaitId(),
+                        saved.continuation().waiting().approval()));
+            } catch (Exception e) {
+                String error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                return continueRun(entity, saved, null, Map.of(), error);
+            }
+            entity.markApprovalSent();
+            return null;
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("decision", decision.branch());
+        data.put("decidedBy", decision.userId());
+        data.put("decidedAt", decision.at().toString());
+        return continueRun(entity, saved, decision.branch(), data, null);
+    }
+
+    private Recorded continueRun(ExecutionEntity entity, Checkpoint saved, String branch, Map<String, Object> data,
+                                 String deliveryError) {
+        Run run = new Run(entity.getId(), saved.workflow(), entity.getRunMode(), entity.getStartedAt(),
+                entity.getDurationMs(), saved.trigger(), saved.steps(), saved.dispatchErrors());
+        return persist(run, () -> engine.resume(run.workflow(), run.id(), run.mode(), run.trigger(), run.steps(),
+                saved.continuation(), branch, data, deliveryError));
     }
 
     @Scheduled(fixedDelay = 1000)
@@ -110,6 +172,7 @@ public class ExecutionService {
         List<StepLog> steps = new ArrayList<>(run.steps());
         Execution.Waiting waiting = null;
         String checkpoint = null;
+        ApprovalRequest approval = null;
         try {
             ExecutionContext ctx = execute.get();
             steps = ctx.steps();
@@ -119,6 +182,7 @@ public class ExecutionService {
                         steps, continuation, run.dispatchErrors()));
                 waiting = new Execution.Waiting(continuation.waiting().id(), continuation.paused().nodeId(),
                         continuation.waiting().resumeAt());
+                approval = continuation.waiting().approval();
             }
         } catch (Exception e) {
             if (!steps.isEmpty() && Execution.WAITING.equals(steps.getLast().status())) {
@@ -132,7 +196,7 @@ public class ExecutionService {
         String status = waiting != null ? Execution.WAITING : failure != null ? "ERROR" : "SUCCESS";
         Execution execution = new Execution(run.id(), run.workflow().id(), run.workflow().name(), run.mode(),
                 status, run.startedAt(), TimeUnit.NANOSECONDS.toMillis(elapsed), run.trigger(), List.copyOf(steps), waiting);
-        store.add(execution, checkpoint);
+        store.add(execution, checkpoint, approval);
         return new Recorded(run, execution, failure, elapsed);
     }
 

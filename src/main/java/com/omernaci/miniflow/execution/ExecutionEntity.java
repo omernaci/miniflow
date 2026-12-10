@@ -13,7 +13,8 @@ import java.time.LocalDateTime;
 @Table(name = "executions", indexes = {
         @Index(name = "idx_exec_started", columnList = "started_at"),
         @Index(name = "idx_exec_workflow", columnList = "workflow_id, started_at"),
-        @Index(name = "idx_exec_resume", columnList = "status, resume_at")
+        @Index(name = "idx_exec_resume", columnList = "status, resume_at"),
+        @Index(name = "idx_exec_approval_ready", columnList = "status, approval_ready_at")
 })
 public class ExecutionEntity {
 
@@ -57,6 +58,15 @@ public class ExecutionEntity {
     @Column(name = "checkpoint_json", columnDefinition = "text")
     private String checkpointJson;
 
+    @Column(name = "approval_ready_at")
+    private Instant approvalReadyAt;
+
+    @Column(name = "approval_expires_at")
+    private Instant approvalExpiresAt;
+
+    @Column(name = "approval_decision_json", columnDefinition = "text")
+    private String approvalDecisionJson;
+
     protected ExecutionEntity() {
     }
 
@@ -91,4 +101,17 @@ public class ExecutionEntity {
     public String getWaitingNodeId() { return waitingNodeId; }
     public Instant getResumeAt() { return resumeAt; }
     public String getCheckpointJson() { return checkpointJson; }
+
+    Instant getApprovalReadyAt() { return approvalReadyAt; }
+    Instant getApprovalExpiresAt() { return approvalExpiresAt; }
+    String getApprovalDecisionJson() { return approvalDecisionJson; }
+
+    void scheduleApproval(Instant readyAt, Instant expiresAt) {
+        approvalReadyAt = readyAt;
+        approvalExpiresAt = expiresAt;
+    }
+
+    void markApprovalSent() {
+        approvalReadyAt = approvalExpiresAt;
+    }
 }

@@ -71,12 +71,6 @@ public class ExecutionContext {
         continuation = value;
     }
 
-    void completeWaiting(String branch, Map<String, Object> output) {
-        StepLog waiting = steps.removeLast();
-        record(new StepLog(waiting.nodeId(), waiting.type(), "SUCCESS", branch, output,
-                null, waiting.durationMs(), waiting.attempts(), waiting.iteration()));
-    }
-
     /** The innermost running loop as { index, number, total, first, last, item }, or {@code null}. */
     public Map<String, Object> loop() {
         return loops.peek();
