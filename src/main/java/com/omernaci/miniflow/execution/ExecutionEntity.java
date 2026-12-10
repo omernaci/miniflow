@@ -6,12 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "executions", indexes = {
         @Index(name = "idx_exec_started", columnList = "started_at"),
-        @Index(name = "idx_exec_workflow", columnList = "workflow_id, started_at")
+        @Index(name = "idx_exec_workflow", columnList = "workflow_id, started_at"),
+        @Index(name = "idx_exec_approval_ready", columnList = "approval_ready_at")
 })
 public class ExecutionEntity {
 
@@ -43,6 +45,21 @@ public class ExecutionEntity {
     @Column(name = "steps_json", columnDefinition = "text")
     private String stepsJson;
 
+    @Column(name = "approval_id", length = 36)
+    private String approvalId;
+
+    @Column(name = "approval_ready_at")
+    private Instant approvalReadyAt;
+
+    @Column(name = "approval_expires_at")
+    private Instant approvalExpiresAt;
+
+    @Column(name = "approval_decision_json", columnDefinition = "text")
+    private String approvalDecisionJson;
+
+    @Column(name = "continuation_json", columnDefinition = "text")
+    private String continuationJson;
+
     protected ExecutionEntity() {
     }
 
@@ -68,4 +85,21 @@ public class ExecutionEntity {
     public long getDurationMs() { return durationMs; }
     public String getTriggerJson() { return triggerJson; }
     public String getStepsJson() { return stepsJson; }
+
+    String getApprovalId() { return approvalId; }
+    Instant getApprovalReadyAt() { return approvalReadyAt; }
+    Instant getApprovalExpiresAt() { return approvalExpiresAt; }
+    String getApprovalDecisionJson() { return approvalDecisionJson; }
+    String getContinuationJson() { return continuationJson; }
+
+    void waitForApproval(String id, Instant readyAt, Instant expiresAt, String continuationJson) {
+        this.approvalId = id;
+        this.approvalReadyAt = readyAt;
+        this.approvalExpiresAt = expiresAt;
+        this.continuationJson = continuationJson;
+    }
+
+    void markApprovalSent() {
+        approvalReadyAt = approvalExpiresAt;
+    }
 }

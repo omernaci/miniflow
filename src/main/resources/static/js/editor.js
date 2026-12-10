@@ -7,6 +7,7 @@
         unsaved: 'Unsaved changes', saved: 'Saved', saveFailed: 'Could not save',
         testDataInvalid: 'Test data is not valid JSON', running: 'Running…', runFailed: 'Could not run',
         testOk: 'Test succeeded', testFailed: 'Test finished with errors', success: 'Success', error: 'Error',
+        waiting: 'Waiting for approval',
         idInvalid: 'ID may only contain letters, digits, _ and -.', idTaken: 'This ID is used by another node.',
         paramsInvalid: 'Parameters are not valid JSON:', paramsNotObject: 'Parameters must be a JSON object.',
         errorPrefix: 'ERROR:', active: 'Workflow active', inactive: 'Workflow inactive',
@@ -325,10 +326,10 @@
         ex.steps.forEach(step => {
             lastRun[step.nodeId] = step;
             const dfId = dfIdByNodeId(step.nodeId);
-            if (dfId) nodeEl(dfId).classList.add(step.status === 'SUCCESS' ? 'run-ok' : 'run-err');
+            if (dfId && step.status !== 'WAITING') nodeEl(dfId).classList.add(step.status === 'SUCCESS' ? 'run-ok' : 'run-err');
 
             const li = document.createElement('li');
-            li.className = step.status === 'SUCCESS' ? 'ok' : 'err';
+            li.className = step.status === 'WAITING' ? '' : (step.status === 'SUCCESS' ? 'ok' : 'err');
             li.innerHTML = '<strong>' + esc(step.nodeId) + '</strong>' +
                 (step.iteration ? ' <span class="tag">#' + step.iteration + '</span>' : '') +
                 (step.branch && step.branch !== 'main' ? ' <span class="tag branch">→ ' + esc(step.branch) + '</span>' : '') +
@@ -340,11 +341,13 @@
         });
 
         const ok = ex.status === 'SUCCESS';
-        els.runBadge.textContent = ok ? T.success : T.error;
-        els.runBadge.className = 'badge ' + (ok ? 'ok' : 'err');
+        const waiting = ex.status === 'WAITING';
+        els.runBadge.textContent = waiting ? T.waiting : (ok ? T.success : T.error);
+        els.runBadge.className = 'badge ' + (waiting ? '' : (ok ? 'ok' : 'err'));
         els.runLink.href = base + 'executions/' + encodeURIComponent(ex.id);
         els.runPanel.hidden = false;
-        setStatus(ok ? T.testOk + ' (' + ex.durationMs + ' ms)' : T.testFailed, ok ? 'ok' : 'err');
+        setStatus(waiting ? T.waiting : (ok ? T.testOk + ' (' + ex.durationMs + ' ms)' : T.testFailed),
+            waiting ? '' : (ok ? 'ok' : 'err'));
 
         if (selectedDfId) showNode(selectedDfId);
     }

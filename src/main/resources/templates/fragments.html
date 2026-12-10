@@ -52,7 +52,7 @@
                 <td><a class="cell-title" th:href="@{/workflows/{id}/edit(id=${ex.workflowId()})}"
                        th:text="${ex.workflowName()}">workflow</a></td>
                 <td class="hide-sm"><span class="tag" th:text="#{${'mode.' + ex.mode()}}">manual</span></td>
-                <td><span class="badge" th:classappend="${ex.status() == 'SUCCESS'} ? 'ok' : 'err'"
+                <td><span class="badge" th:classappend="${ex.status() == 'SUCCESS' ? 'ok' : (ex.status() == 'ERROR' ? 'err' : '')}"
                           th:text="#{${'status.' + ex.status()}}">-</span></td>
                 <td class="num" th:text="${ex.durationMs()} + ' ms'">-</td>
                 <td class="actions"><a class="link-arrow" th:href="@{/executions/{id}(id=${ex.id()})}"

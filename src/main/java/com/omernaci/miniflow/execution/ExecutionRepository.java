@@ -1,15 +1,19 @@
 package com.omernaci.miniflow.execution;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface ExecutionRepository extends JpaRepository<ExecutionEntity, String> {
 
@@ -25,14 +29,29 @@ public interface ExecutionRepository extends JpaRepository<ExecutionEntity, Stri
                                  @Param("mode") String mode, Pageable pageable);
 
     @Query("select e.workflowId, e.workflowName, e.status, e.runMode, e.startedAt, e.durationMs"
-            + " from ExecutionEntity e where e.startedAt >= :since")
+            + " from ExecutionEntity e where e.startedAt >= :since and e.status <> 'WAITING'")
     List<Object[]> statsSince(@Param("since") LocalDateTime since);
 
     List<ExecutionEntity> findByStatusOrderByStartedAtDesc(String status, Pageable pageable);
 
+    @Query("select e.id from ExecutionEntity e where e.approvalReadyAt <= :now order by e.approvalReadyAt, e.id")
+    List<String> readyApprovals(@Param("now") Instant now, Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from ExecutionEntity e where e.id = :id and e.approvalReadyAt <= :now")
+    Optional<ExecutionEntity> lockReadyApproval(@Param("id") String id, @Param("now") Instant now);
+
     @Transactional
     @Modifying
-    @Query("delete from ExecutionEntity e where e.startedAt < :before")
+    @Query("update ExecutionEntity e set e.approvalDecisionJson = :decision, e.approvalReadyAt = :now"
+            + " where e.id = :id and e.approvalId = :approvalId and e.approvalDecisionJson is null"
+            + " and e.approvalExpiresAt > :now")
+    int decideApproval(@Param("id") String id, @Param("approvalId") String approvalId,
+                       @Param("decision") String decision, @Param("now") Instant now);
+
+    @Transactional
+    @Modifying
+    @Query("delete from ExecutionEntity e where e.startedAt < :before and e.approvalId is null")
     int deleteOlderThan(@Param("before") LocalDateTime before);
 
     @Transactional

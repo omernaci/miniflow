@@ -16,7 +16,7 @@
     </div>
 
     <div class="meta">
-        <span class="badge" th:classappend="${ex.status() == 'SUCCESS'} ? 'ok' : 'err'"
+        <span class="badge" th:classappend="${ex.status() == 'SUCCESS' ? 'ok' : (ex.status() == 'ERROR' ? 'err' : '')}"
               th:text="#{${'status.' + ex.status()}}"></span>
         <span th:text="${#temporals.format(ex.startedAt(), 'dd.MM.yyyy HH:mm:ss')}"></span>
         <span th:text="${ex.durationMs()} + ' ms'"></span>
@@ -30,11 +30,13 @@
     <h2 th:text="#{exec.steps}">Steps</h2>
     <div class="steps">
         <details th:each="step, it : ${ex.steps()}" class="step card"
-                 th:classappend="${step.status() == 'SUCCESS'} ? 'ok' : 'err'" th:open="${it.last}">
+                 th:classappend="${step.status() == 'SUCCESS' ? 'ok' : (step.status() == 'ERROR' ? 'err' : '')}"
+                 th:open="${it.last}">
             <summary>
                 <span class="step-no" th:text="${it.count}">1</span>
                 <strong th:text="${step.nodeId()}">node</strong>
                 <span class="tag" th:text="${step.type()}">type</span>
+                <span class="tag" th:if="${step.status() == 'WAITING'}" th:text="#{status.WAITING}"></span>
                 <span class="tag" th:if="${step.iteration() != null}" th:text="#{exec.iteration(${step.iteration()})}">#1</span>
                 <span class="tag branch" th:if="${step.branch() != null and step.branch() != 'main'}"
                       th:text="'→ ' + ${step.branch()}"></span>

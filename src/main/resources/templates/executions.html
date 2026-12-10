@@ -20,6 +20,7 @@
             <option value="" th:text="#{filter.status.any}">Any status</option>
             <option value="SUCCESS" th:selected="${status == 'SUCCESS'}" th:text="#{status.SUCCESS}">Success</option>
             <option value="ERROR" th:selected="${status == 'ERROR'}" th:text="#{status.ERROR}">Hata</option>
+            <option value="WAITING" th:selected="${status == 'WAITING'}" th:text="#{status.WAITING}">Waiting for approval</option>
         </select>
         <select name="mode" onchange="this.form.submit()" th:attr="aria-label=#{exec.col.mode}">
             <option value="" th:text="#{filter.mode.any}">Any trigger</option>

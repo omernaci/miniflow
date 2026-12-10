@@ -2,6 +2,9 @@ package com.omernaci.miniflow.execution;
 
 import com.omernaci.miniflow.config.MiniFlowProperties;
 import com.omernaci.miniflow.engine.ExecutionContext.StepLog;
+import com.omernaci.miniflow.engine.WorkflowEngine.Suspension;
+import com.omernaci.miniflow.node.notify.ApprovalRequest;
+import com.omernaci.miniflow.workflow.Workflow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -17,10 +20,13 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.node.StringNode;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @Component
 public class ExecutionStore {
@@ -40,8 +46,54 @@ public class ExecutionStore {
     }
 
     public void add(Execution ex) {
-        repository.save(new ExecutionEntity(ex.id(), ex.workflowId(), ex.workflowName(), ex.mode(), ex.status(),
-                ex.startedAt(), ex.durationMs(), toJson(ex.trigger()), toJson(ex.steps())));
+        repository.save(entity(ex));
+    }
+
+    private ExecutionEntity entity(Execution ex) {
+        return new ExecutionEntity(ex.id(), ex.workflowId(), ex.workflowName(), ex.mode(), ex.status(),
+                ex.startedAt(), ex.durationMs(), toJson(ex.trigger()), toJson(ex.steps()));
+    }
+
+    record Continuation(Workflow workflow, Map<String, Object> trigger, List<StepLog> steps, Suspension suspension,
+                        boolean dispatchErrors) {
+    }
+
+    record Decision(String branch, String userId, Instant at) {
+    }
+
+    void waitForApproval(Execution execution, Continuation continuation) {
+        Instant now = Instant.now();
+        ExecutionEntity entity = entity(execution);
+        entity.waitForApproval(UUID.randomUUID().toString(), now,
+                now.plus(continuation.suspension().request().timeoutHours(), ChronoUnit.HOURS),
+                mapper.writeValueAsString(continuation));
+        repository.save(entity);
+    }
+
+    List<String> readyApprovals(int limit) {
+        return repository.readyApprovals(Instant.now(), PageRequest.of(0, limit));
+    }
+
+    Optional<ExecutionEntity> lockReadyApproval(String id, Instant now) {
+        return repository.lockReadyApproval(id, now);
+    }
+
+    Continuation continuation(ExecutionEntity entity) {
+        return mapper.readValue(entity.getContinuationJson(), Continuation.class);
+    }
+
+    Decision decision(ExecutionEntity entity) {
+        return mapper.readValue(entity.getApprovalDecisionJson(), Decision.class);
+    }
+
+    Optional<ApprovalRequest> pendingApproval(String id, String approvalId) {
+        return repository.findById(id)
+                .filter(entity -> approvalId.equals(entity.getApprovalId()) && entity.getApprovalDecisionJson() == null)
+                .map(entity -> continuation(entity).suspension().request());
+    }
+
+    void recordApproval(String id, String approvalId, Decision decision) {
+        repository.decideApproval(id, approvalId, mapper.writeValueAsString(decision), decision.at());
     }
 
     public List<Execution> recent(int limit) {

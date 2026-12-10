@@ -17,6 +17,7 @@ public class ExecutionContext {
     private final Map<String, Object> nodeOutputs = new LinkedHashMap<>();
     private final List<StepLog> steps = new ArrayList<>();
     private final Deque<Map<String, Object>> loops = new ArrayDeque<>();
+    private WorkflowEngine.Suspension suspension;
 
     public ExecutionContext(String workflowId, String mode, Map<String, Object> trigger) {
         this.workflowId = workflowId;
@@ -50,6 +51,14 @@ public class ExecutionContext {
 
     public List<StepLog> steps() {
         return steps;
+    }
+
+    public WorkflowEngine.Suspension suspension() {
+        return suspension;
+    }
+
+    void suspend(WorkflowEngine.Suspension suspension) {
+        this.suspension = suspension;
     }
 
     /** The innermost running loop as { index, number, total, first, last, item }, or {@code null}. */

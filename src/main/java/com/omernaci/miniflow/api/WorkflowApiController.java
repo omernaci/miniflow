@@ -252,7 +252,11 @@ public class WorkflowApiController {
         }
         var last = ex.steps().isEmpty() ? null : ex.steps().get(ex.steps().size() - 1);
         Object payload = last == null ? null : (last.error() != null ? Map.of("error", last.error()) : last.output());
-        HttpStatus status = "SUCCESS".equals(ex.status()) ? HttpStatus.OK : HttpStatus.INTERNAL_SERVER_ERROR;
+        HttpStatus status = switch (ex.status()) {
+            case "SUCCESS" -> HttpStatus.OK;
+            case "WAITING" -> HttpStatus.ACCEPTED;
+            default -> HttpStatus.INTERNAL_SERVER_ERROR;
+        };
         return ResponseEntity.status(status).body(new WebhookResponse(ex.id(), ex.status(), payload));
     }
 
