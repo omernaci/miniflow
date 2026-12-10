@@ -125,6 +125,23 @@ e.g. `{{ input.error }}` or `{{ input.input.orderId }}`. Retries run first; the 
 last attempt. When the error is handled this way the execution counts as successful and the failed step is marked
 with `→ error`. If nothing is connected to the `error` output, the workflow stops as before.
 
+## Error workflow
+
+Set `errorWorkflow` in the workflow JSON to run another workflow when this one fails.
+
+```json
+{ "id": "order-pipeline", "errorWorkflow": "on-error-notify" }
+```
+
+Set `miniflow.error-workflow=on-error-notify` or `MINIFLOW_ERROR_WORKFLOW=on-error-notify` to use that handler
+for workflows without their own handler. The handler starts from its usual trigger node and receives `workflowId`,
+`workflowName`, `executionId`, `nodeId` and `error` as trigger data. Use expressions such as
+`{{ trigger.executionId }}` or `{{ input.error }}` on the node after the trigger. The `nodeId` identifies the first
+unhandled failed step, or `-` for an engine-level failure.
+
+MiniFlow saves the failed execution before running the handler synchronously. The handler appears separately in
+execution history with mode `error`, and a failure during that run ends the chain.
+
 ## Execution history
 Every run is stored with each node's status, branch, output, error and duration. Long text values (> 20,000 characters, e.g. file contents) are truncated in history.
 `Authorization` and `Cookie` headers are never stored. History is deleted after `execution-retention-days`.
