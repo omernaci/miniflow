@@ -13,6 +13,7 @@
 | `wait` | Pause | `seconds` (0–300) | input |
 | `http` | HTTP request | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, `items` with pagination, `error` for connection failures with `failOnError: false` |
 | `log` | Write to application log | `message` | input + `logged` |
+| `metric` | Write a Prometheus metric | `metric` (counter, gauge, histogram), `name` (`miniflow_` is prepended), `labels`, `value` (counter: default 1), `buckets` (histogram), `description` | input + `metric` (`type`, `name`, `labels`, `value`) |
 | `slack` | Post to a channel | `credential`, `text` | `sent`, `status` |
 | `email` | Send via SMTP | `credential`, `to`, `cc`, `subject`, `text`, `html` (bool), `attachments` | `sent` |
 | `database` | Run SQL | `credential`, `query`, `params`, `maxRows` | SELECT: `rows`, `count`, `first`; other: `updated` |
@@ -33,6 +34,8 @@ Notes:
 - **Gists:** `content` can be text or a list of rows. Rows become a Markdown table for `.md`, CSV for `.csv`, pretty JSON otherwise — so `"content": "{{ nodes['query'].rows }}"` with `"fileName": "report.md"` just works. Gists are secret unless `"public": true` (secret gists are unlisted, not private: anyone with the link can read them).
 - **AI with `json: true`:** describe the exact JSON shape in `system`; the parsed object is in `data`.
 - **HTTP monitoring:** use `"failOnError": false` so 4xx/5xx *and* connection errors don't stop the flow; check `{{ !input.ok }}`.
+- **Metrics:** the `metric` node feeds business numbers into Prometheus, scraped from `/actuator/prometheus` (the only actuator endpoint exposed). `counter` adds `value`, `gauge` sets it, `histogram` records one observation (`_count`, `_sum`, `_max`, plus `_bucket` series when `buckets` is set, e.g. `[10, 50, 100]`). Example: `{ "id": "count-order", "type": "metric", "params": { "metric": "counter", "name": "orders_total", "labels": { "status": "{{ input.status }}" }, "value": 1 } }` → `miniflow_orders_total{status="paid"}`. Names and label names may contain only letters, digits and `_`; a name must always be used with the same type and label names; at most 10 labels, values up to 200 characters.
+- ⚠️ **High-cardinality labels:** every distinct combination of label values is a separate time series kept in memory and in Prometheus. Use labels with a small, fixed set of values (`status`, `region`, `channel`) — never user IDs, order numbers, e-mails, URLs, timestamps or amounts (put amounts in `value`). MiniFlow stops creating new series after `MINIFLOW_METRIC_MAX_SERIES` (default 1000) and the node fails with an error; existing series keep working.
 - Error messages never include URLs, so webhook URLs and tokens don't leak into history.
 
 ## HTTP pagination

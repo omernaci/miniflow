@@ -42,7 +42,7 @@ public class WorkflowEngine {
 
     private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "respond", "http", "ai",
             "email", "slack", "github", "googleSheets", "database", "spreadsheet", "file", "rss",
-            "redis", "rabbitmq", "kafka", "log");
+            "redis", "rabbitmq", "kafka", "metric", "log");
 
     public List<NodeTypeInfo> nodeTypes() {
         return executors.values().stream()

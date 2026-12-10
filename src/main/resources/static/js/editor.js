@@ -246,6 +246,7 @@
             id: wf.id,
             name: els.name.value.trim() || wf.id,
             active: els.active.checked,
+            errorWorkflow: wf.errorWorkflow,
             nodes: nodes,
             connections: connections
         };
