@@ -112,9 +112,41 @@
         return type + i;
     }
 
+    /** Mirrors Params.stringList: a list or a comma separated string, trimmed, blanks dropped. */
+    function stringList(v) {
+        const items = Array.isArray(v) ? v : (v == null ? [] : String(v).split(','));
+        return items.filter(i => i != null).map(i => String(i).trim()).filter(i => i !== '');
+    }
+
     function outputsOf(data) {
-        const outs = typeInfo(data.type).outputs;
+        let outs = typeInfo(data.type).outputs;
+        if (data.type === 'switch') {
+            // one output per case (first one wins on duplicates, like the engine) plus default
+            const cases = stringList((data.params || {}).cases);
+            outs = cases.concat(outs).filter((c, i, all) => all.indexOf(c) === i);
+        }
         return data.onError === 'branch' ? outs.concat(['error']) : outs;
+    }
+
+    /** Adds/removes outputs so the node matches {@code newOutputs}, keeping connections by branch name. */
+    function syncOutputs(dfId, oldOutputs, newOutputs) {
+        if (oldOutputs.join('\n') === newOutputs.join('\n')) return;
+        const node = editor.getNodeFromId(dfId);
+        const links = [];
+        Object.keys(node.outputs).forEach(outKey => {
+            const idx = parseInt(outKey.split('_')[1], 10) - 1;
+            node.outputs[outKey].connections.forEach(c => {
+                links.push({ outKey: outKey, branch: oldOutputs[idx], to: c.node, input: c.output });
+            });
+        });
+        links.forEach(l => editor.removeSingleConnection(dfId, l.to, l.outKey, l.input));
+        let count = Object.keys(node.outputs).length;
+        while (count < newOutputs.length) { editor.addNodeOutput(dfId); count++; }
+        while (count > newOutputs.length) { editor.removeNodeOutput(dfId, 'output_' + count); count--; }
+        links.forEach(l => {
+            const idx = newOutputs.indexOf(l.branch);
+            if (idx >= 0) editor.addConnection(dfId, l.to, 'output_' + (idx + 1), l.input);
+        });
     }
 
     function labelOutputs(dfId) {
@@ -409,13 +441,9 @@
         if (retry) updated.retry = retry;
         const onError = readOnError();
         if (onError) updated.onError = onError;
-        const hadErrorOutput = node.data.onError === 'branch';
+        const oldOutputs = outputsOf(node.data);
         editor.updateNodeDataFromId(selectedDfId, updated);
-        if (!hadErrorOutput && onError === 'branch') {
-            editor.addNodeOutput(selectedDfId);
-        } else if (hadErrorOutput && onError !== 'branch') {
-            editor.removeNodeOutput(selectedDfId, 'output_' + outputsOf(updated).concat(['error']).length);
-        }
+        syncOutputs(selectedDfId, oldOutputs, outputsOf(updated));
         labelOutputs(selectedDfId);
         nodeEl(selectedDfId).querySelector('.node-title').textContent = newId;
         els.npError.hidden = true;
