@@ -43,7 +43,7 @@ public class WorkflowEngine {
         log.info("Registered node types: {}", executors.keySet());
     }
 
-    private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "respond", "http", "ai",
+    private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "waitUntil", "respond", "http", "ai",
             "email", "slack", "github", "googleSheets", "database", "spreadsheet", "file", "rss",
             "redis", "rabbitmq", "kafka", "metric", "log");
 
