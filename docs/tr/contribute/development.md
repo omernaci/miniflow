@@ -5,13 +5,22 @@
 Gereksinimler: Java 21. Komutlar Maven Wrapper (`./mvnw`) kullanır; yerel Maven 3.9+ de çalışır.
 
 ```bash
-./mvnw verify                  # derler ve tüm testleri çalıştırır (dış servis gerekmez)
+./mvnw verify                  # derler ve Java testlerini çalıştırır (dış servis gerekmez)
 export MINIFLOW_ADMIN_PASSWORD='<yerel-bir-parola-seçin>'
 ./mvnw spring-boot:run         # ./data içindeki H2 veritabanıyla http://localhost:8080 adresinde başlatır
 ```
 
 Testler bellek içi H2 veritabanı (`src/test/resources/application-test.properties`) ve HTTP, SMTP, GitHub, Google
 ve AI sağlayıcıları için yerel sahte sunucular kullanır; gerçek servislere hiç istek atmaz.
+
+Editörün JavaScript testleri Node.js 24, jsdom ve Drawflow kullanır. CI bu testleri ayrı bir işte çalıştırır.
+Editörü yerelde test etmek için depo kökünden aşağıdaki komutları çalıştırın.
+
+```bash
+cd src/test/js
+npm install
+npm test
+```
 
 ## Proje yapısı
 

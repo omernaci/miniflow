@@ -1,0 +1,11 @@
+{
+  "name": "miniflow-editor-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "drawflow": "0.0.60",
+    "jsdom": "29.1.1"
+  }
+}

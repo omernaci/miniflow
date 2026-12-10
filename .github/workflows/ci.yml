@@ -20,3 +20,18 @@ jobs:
           cache: maven
       - name: Build and test
         run: ./mvnw -B verify
+
+  editor-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/test/js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install editor test dependencies
+        run: npm install
+      - name: Test the editor
+        run: npm test

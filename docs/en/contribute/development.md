@@ -5,13 +5,22 @@
 Requirements: Java 21. The commands below use the Maven Wrapper (`./mvnw`); a locally installed Maven 3.9+ works too.
 
 ```bash
-./mvnw verify                  # compile and run all tests (no external services needed)
+./mvnw verify                  # compile and run the Java tests (no external services needed)
 export MINIFLOW_ADMIN_PASSWORD='<choose-a-local-password>'
 ./mvnw spring-boot:run         # start on http://localhost:8080 with an H2 database in ./data
 ```
 
 Tests use an in-memory H2 database (`src/test/resources/application-test.properties`) and local fake servers
 for HTTP, SMTP, GitHub, Google and AI providers, so they never call real services.
+
+The editor JavaScript tests use Node.js 24, jsdom, and Drawflow. CI runs them in a separate job.
+Run these commands from the repository root to test the editor locally.
+
+```bash
+cd src/test/js
+npm install
+npm test
+```
 
 ## Project structure
 
