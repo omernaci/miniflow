@@ -44,4 +44,13 @@ final class TestWorkflows {
             workflows.importJson(ORDER_FLOW, false);
         }
     }
+
+    static void ensureSecurityWebhook(WorkflowService workflows) {
+        if (workflows.find("security-hook").isEmpty()) {
+            workflows.importJson("""
+                    {"id":"security-hook","name":"Security test webhook","active":true,
+                     "nodes":[{"id":"start","type":"trigger","params":{"path":"security-hook"}}]}
+                    """, false);
+        }
+    }
 }

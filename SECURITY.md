@@ -14,8 +14,8 @@ and a fix and advisory will be published once the issue is confirmed.
 
 ## Security model
 
-- MiniFlow has no built-in authentication. Run it behind an authenticating reverse proxy, VPN or SSO and expose
-  only `/webhook/**` to the internet.
+- MiniFlow uses a single administrator account for browser sign-in and a bearer token for API clients. Serve both
+  over HTTPS. Webhooks are public by default, and Prometheus requires the token by default.
 - Credentials are encrypted with AES-GCM using `MINIFLOW_ENCRYPTION_KEY`. Keep the key out of the repository and back it up.
 - Expressions run in a restricted SpEL context without type references, constructors, bean access or reflection.
 - Workflows can run SQL and call HTTP endpoints with the permissions of the credentials you give them.

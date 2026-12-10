@@ -6,6 +6,7 @@ Requirements: Java 21. The commands below use the Maven Wrapper (`./mvnw`); a lo
 
 ```bash
 ./mvnw verify                  # compile and run all tests (no external services needed)
+export MINIFLOW_ADMIN_PASSWORD='<choose-a-local-password>'
 ./mvnw spring-boot:run         # start on http://localhost:8080 with an H2 database in ./data
 ```
 

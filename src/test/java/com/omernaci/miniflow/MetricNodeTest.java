@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Map;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
+import static com.omernaci.miniflow.TestAuthentication.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -50,7 +52,7 @@ class MetricNodeTest {
     }
 
     private String scrape() throws Exception {
-        return mvc.perform(get("/actuator/prometheus")).andExpect(status().isOk())
+        return mvc.perform(get("/actuator/prometheus").with(bearer())).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
     }
 
@@ -131,10 +133,10 @@ class MetricNodeTest {
 
     @Test
     void onlyThePrometheusEndpointIsExposed() throws Exception {
-        mvc.perform(get("/actuator/health")).andExpect(status().isNotFound());
-        mvc.perform(get("/actuator/env")).andExpect(status().isNotFound());
-        mvc.perform(get("/actuator/metrics")).andExpect(status().isNotFound());
-        mvc.perform(get("/actuator")).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/health").with(admin())).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/env").with(admin())).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/metrics").with(admin())).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator").with(admin())).andExpect(status().isNotFound());
     }
 
     @Test

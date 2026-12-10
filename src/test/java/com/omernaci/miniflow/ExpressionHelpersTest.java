@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -106,20 +107,20 @@ class ExpressionHelpersTest {
 
     @Test
     void previewAndLastRunEndpoints() throws Exception {
-        mvc.perform(post("/api/expressions/preview").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/expressions/preview").with(admin()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"params\":{\"text\":\"{{ ping.status >= 500 ? 'DOWN' : 'UP' }} {{ vars.greeting }}\"},"
                                 + "\"input\":{},\"trigger\":{},\"nodes\":{\"ping\":{\"status\":503}}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.values.text").value("DOWN Merhaba"));
 
-        mvc.perform(post("/api/workflows/order-flow/run").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/workflows/order-flow/run").with(admin()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\": 77, \"customer\": \"LastRun\", \"amount\": 10}"));
-        mvc.perform(get("/api/workflows/order-flow/last-run"))
+        mvc.perform(get("/api/workflows/order-flow/last-run").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.trigger.customer").value("LastRun"))
                 .andExpect(jsonPath("$.nodes.calc.label").value(containsString("#77")));
 
-        mvc.perform(get("/workflows/order-flow/edit"))
+        mvc.perform(get("/workflows/order-flow/edit").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(MockMvcResultMatchers.content()
                         .string(containsString("id=\"np-data-tree\"")));

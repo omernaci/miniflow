@@ -1,5 +1,15 @@
 # HTTP API
 
+Sunucunun ortamında `MINIFLOW_API_TOKEN` değerini ayarlayın. `/api/**` isteklerinde token'ı `Authorization` başlığıyla gönderin.
+
+```bash
+curl -H "Authorization: Bearer $MINIFLOW_API_TOKEN" http://localhost:8080/api/workflows
+```
+
+Akış editörü açık tarayıcı oturumunu kullanır ve yazma isteklerinde CSRF token'ı gönderir. Webhook'lar varsayılan olarak
+herkese açıktır. Webhook isteklerinde de bearer token istemek için `MINIFLOW_WEBHOOK_PUBLIC=false` ayarlayın.
+`/workflows` altındaki JSON dışa aktarma bağlantıları açık bir tarayıcı oturumu gerektirir.
+
 | Metot | Yol | Açıklama |
 |---|---|---|
 | GET | `/api/workflows` | Tüm akışlar |

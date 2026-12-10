@@ -31,6 +31,7 @@
     const vars = cfg.vars || {};
     const credentials = cfg.credentials || [];
     const base = cfg.base.endsWith('/') ? cfg.base : cfg.base + '/';
+    const jsonHeaders = { 'Content-Type': 'application/json', [cfg.csrfHeader]: cfg.csrfToken };
     const typeMap = {};
     cfg.nodeTypes.forEach(t => { typeMap[t.type] = t; });
 
@@ -256,7 +257,7 @@
         const body = toWorkflow();
         const res = await fetch(base + 'api/workflows/' + encodeURIComponent(wf.id), {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: jsonHeaders,
             body: JSON.stringify(body)
         });
         if (!res.ok) {
@@ -302,7 +303,7 @@
             setStatus(T.running);
             const res = await fetch(base + 'api/workflows/' + encodeURIComponent(wf.id) + '/run', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: jsonHeaders,
                 body: JSON.stringify(data)
             });
             if (!res.ok) throw new Error(T.runFailed + ' (' + res.status + ')');
@@ -1192,7 +1193,7 @@
         try {
             const res = await fetch(base + 'api/expressions/preview', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: jsonHeaders,
                 body: JSON.stringify({ params: subset, input: input || {}, trigger: data.trigger || {}, nodes: data.nodes || {} })
             });
             if (!res || !res.ok) return;

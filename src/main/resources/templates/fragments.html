@@ -31,6 +31,9 @@
         <a href="?lang=tr" th:classappend="${#locale.language == 'tr'} ? 'active'">TR</a>
         <a href="?lang=en" th:classappend="${#locale.language != 'tr'} ? 'active'">EN</a>
     </div>
+    <form class="topbar-logout" th:action="@{/logout}" method="post">
+        <button class="btn sm" type="submit" th:text="#{app.nav.logout}">Sign out</button>
+    </form>
 </header>
 
 <div th:fragment="executionTable(list)" class="card">

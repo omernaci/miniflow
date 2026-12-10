@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+    <th:block th:replace="~{fragments :: headCommon(#{login.title})}"></th:block>
+</head>
+<body>
+<main class="page narrow">
+    <h1 th:text="#{login.title}">Sign in to MiniFlow</h1>
+    <p class="flash error" role="alert" th:if="${param.error}" th:text="#{login.error}">Invalid username or password.</p>
+    <p class="flash success" role="status" th:if="${param.logout}" th:text="#{login.loggedOut}">You have signed out.</p>
+    <form class="card form" th:action="@{/login}" method="post">
+        <label>
+            <span th:text="#{login.username}">Username</span>
+            <input name="username" autocomplete="username" required autofocus>
+        </label>
+        <label>
+            <span th:text="#{login.password}">Password</span>
+            <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <div class="row">
+            <button class="btn primary" type="submit" th:text="#{login.submit}">Sign in</button>
+        </div>
+    </form>
+</main>
+</body>
+</html>

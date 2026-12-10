@@ -23,6 +23,7 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.Properties;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -93,30 +94,30 @@ class CredentialsAndI18nTest {
 
     @Test
     void credentialPagesNeverShowSecrets() throws Exception {
-        mvc.perform(post("/credentials")
+        mvc.perform(post("/credentials").with(admin())
                         .param("name", "ui-slack").param("type", "slack")
                         .param("f_webhookUrl", "https://hooks.slack.com/services/GIZLI-ADRES"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/credentials"));
 
-        mvc.perform(get("/credentials"))
+        mvc.perform(get("/credentials").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("ui-slack")))
                 .andExpect(content().string(not(containsString("GIZLI-ADRES"))));
 
-        mvc.perform(get("/credentials/ui-slack/edit"))
+        mvc.perform(get("/credentials/ui-slack/edit").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("GIZLI-ADRES"))));
 
-        mvc.perform(get("/credentials/new").param("type", "smtp"))
+        mvc.perform(get("/credentials/new").with(admin()).param("type", "smtp"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("f_host")));
 
-        mvc.perform(post("/credentials").param("name", "ui-smtp").param("type", "smtp").param("f_host", "h"))
+        mvc.perform(post("/credentials").with(admin()).param("name", "ui-smtp").param("type", "smtp").param("f_host", "h"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("flash error")));
 
-        mvc.perform(post("/credentials/ui-slack/delete"))
+        mvc.perform(post("/credentials/ui-slack/delete").with(admin()))
                 .andExpect(status().is3xxRedirection());
         assertThat(repository.findByName("ui-slack")).isEmpty();
     }
@@ -130,10 +131,10 @@ class CredentialsAndI18nTest {
 
         assertThat(credentials.isReadable("eski-anahtar")).isFalse();
         assertThat(credentials.unreadable()).contains("eski-anahtar");
-        mvc.perform(get("/credentials"))
+        mvc.perform(get("/credentials").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("unreadable")));
-        mvc.perform(get("/credentials/eski-anahtar/edit"))
+        mvc.perform(get("/credentials/eski-anahtar/edit").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("different encryption key")));
 
@@ -147,24 +148,24 @@ class CredentialsAndI18nTest {
 
     @Test
     void englishByDefaultTurkishWithLangParamAndCookie() throws Exception {
-        mvc.perform(get("/"))
+        mvc.perform(get("/").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("+ New workflow")))
                 .andExpect(content().string(containsString("lang=\"en\"")));
 
-        mvc.perform(get("/").param("lang", "tr"))
+        mvc.perform(get("/").with(admin()).param("lang", "tr"))
                 .andExpect(status().isOk())
                 .andExpect(cookie().value("miniflow-lang", "tr"))
                 .andExpect(content().string(containsString("+ Yeni akış")))
                 .andExpect(content().string(containsString("lang=\"tr\"")));
 
         Cookie tr = new Cookie("miniflow-lang", "tr");
-        mvc.perform(get("/credentials").cookie(tr))
+        mvc.perform(get("/credentials").with(admin()).cookie(tr))
                 .andExpect(content().string(containsString("Kimlik bilgileri")));
-        mvc.perform(get("/workflows/order-flow/edit").cookie(tr))
+        mvc.perform(get("/workflows/order-flow/edit").with(admin()).cookie(tr))
                 .andExpect(content().string(containsString("Test et")))
                 .andExpect(content().string(containsString("HTTP İsteği")));
-        mvc.perform(get("/workflows/order-flow/edit"))
+        mvc.perform(get("/workflows/order-flow/edit").with(admin()))
                 .andExpect(content().string(containsString("Test run")))
                 .andExpect(content().string(containsString("HTTP Request")));
     }
@@ -172,11 +173,11 @@ class CredentialsAndI18nTest {
     @Test
     void apiErrorsFollowSelectedLanguage() throws Exception {
         String bad = "{\"name\":\"x\",\"nodes\":[{\"id\":\"s\",\"type\":\"trigger\",\"params\":{\"cron\":\"her gün\"}}]}";
-        mvc.perform(put("/api/workflows/dil-test").contentType(MediaType.APPLICATION_JSON).content(bad)
+        mvc.perform(put("/api/workflows/dil-test").with(admin()).contentType(MediaType.APPLICATION_JSON).content(bad)
                         .cookie(new Cookie("miniflow-lang", "tr")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", containsString("Geçersiz cron ifadesi")));
-        mvc.perform(put("/api/workflows/dil-test").contentType(MediaType.APPLICATION_JSON).content(bad))
+        mvc.perform(put("/api/workflows/dil-test").with(admin()).contentType(MediaType.APPLICATION_JSON).content(bad))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", containsString("Invalid cron expression")));
     }

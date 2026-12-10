@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 
+import static com.omernaci.miniflow.TestAuthentication.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -155,17 +156,17 @@ class ErrorWorkflowTest {
         assertThat(imported.errorWorkflow()).isEqualTo("on-error-notify");
         Workflow active = workflows.setActive(id, true).orElseThrow();
         assertThat(active.errorWorkflow()).isEqualTo("on-error-notify");
-        mvc.perform(put("/api/workflows/{id}", id)
+        mvc.perform(put("/api/workflows/{id}", id).with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(active)))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/workflows/{id}", id))
+        mvc.perform(get("/api/workflows/{id}", id).with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.errorWorkflow").value("on-error-notify"));
-        mvc.perform(get("/workflows/{id}/export", id))
+        mvc.perform(get("/workflows/{id}/export", id).with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.errorWorkflow").value("on-error-notify"));
-        mvc.perform(get("/workflows/{id}/edit", id))
+        mvc.perform(get("/workflows/{id}/edit", id).with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("on-error-notify")));
     }

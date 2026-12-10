@@ -35,15 +35,19 @@ Requirements: Java 21. Maven is optional; the commands below use the bundled Mav
 ```bash
 git clone https://github.com/omernaci/miniflow.git
 cd miniflow
+export MINIFLOW_ADMIN_PASSWORD='<choose-a-strong-password>'
+export MINIFLOW_API_TOKEN="$(openssl rand -hex 32)"  # for the API examples below
 ./mvnw spring-boot:run
 ```
 
-Open http://localhost:8080, then import the basic examples and run one:
+Open http://localhost:8080 and sign in as `admin` with the password you set. To import and run an example from the API, send the token in the `Authorization` header.
 
 ```bash
 curl -X POST 'localhost:8080/api/workflows/import?overwrite=true' -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $MINIFLOW_API_TOKEN" \
   --data-binary @examples/basics.json
 curl -X POST localhost:8080/api/workflows/cart-calculator/run -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $MINIFLOW_API_TOKEN" \
   -d '{"product":"Headphones","price":450,"qty":2,"coupon":"SAVE10"}'
 ```
 
@@ -82,7 +86,7 @@ The full documentation index is in [docs/en/README.md](docs/en/README.md).
 
 ## Limitations
 
-- No built-in login. Run MiniFlow behind an authenticating reverse proxy, VPN or SSO, and expose only `/webhook/**` publicly.
+- Authentication supports one administrator. Webhooks are public by default and Prometheus requires a token by default. See [Installation](docs/en/guide/installation.md#configuration) for the access settings.
 - Single instance: schedules and queue listeners run in-process. Webhooks are synchronous.
 - One item per node (no item lists); no per-node retry or error branch yet.
 

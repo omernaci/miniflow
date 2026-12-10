@@ -6,6 +6,7 @@ Gereksinimler: Java 21. Komutlar Maven Wrapper (`./mvnw`) kullanır; yerel Maven
 
 ```bash
 ./mvnw verify                  # derler ve tüm testleri çalıştırır (dış servis gerekmez)
+export MINIFLOW_ADMIN_PASSWORD='<yerel-bir-parola-seçin>'
 ./mvnw spring-boot:run         # ./data içindeki H2 veritabanıyla http://localhost:8080 adresinde başlatır
 ```
 

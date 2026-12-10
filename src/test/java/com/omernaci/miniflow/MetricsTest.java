@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.omernaci.miniflow.TestAuthentication.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
@@ -78,7 +79,7 @@ class MetricsTest {
     void prometheusEndpointExposesExecutionMetrics() throws Exception {
         executions.run(flow("metrics-prom", "log"), Map.of(), "manual");
 
-        mvc.perform(get("/actuator/prometheus"))
+        mvc.perform(get("/actuator/prometheus").with(bearer()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(allOf(
                         containsString("miniflow_executions_total{"),
@@ -107,7 +108,7 @@ class MetricsTest {
         assertThat(gauge.value()).isZero();
         assertThat(listeners.status("metrics-listener")).isZero();
 
-        mvc.perform(get("/actuator/prometheus"))
+        mvc.perform(get("/actuator/prometheus").with(bearer()))
                 .andExpect(content().string(containsString("miniflow_queue_listener_status{")));
 
         workflows.setActive("metrics-listener", false);

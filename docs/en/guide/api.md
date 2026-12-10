@@ -1,5 +1,15 @@
 # HTTP API reference
 
+Set `MINIFLOW_API_TOKEN` in the server environment. Send it in the `Authorization` header on requests to `/api/**`.
+
+```bash
+curl -H "Authorization: Bearer $MINIFLOW_API_TOKEN" http://localhost:8080/api/workflows
+```
+
+The workflow editor uses the signed-in browser session and sends a CSRF token with writes. Webhooks are public by
+default. Set `MINIFLOW_WEBHOOK_PUBLIC=false` to require the bearer token on webhook requests too. JSON export links
+under `/workflows` require a signed-in browser session.
+
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/workflows` | All workflows |
