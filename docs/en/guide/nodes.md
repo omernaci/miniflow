@@ -12,6 +12,7 @@
 | `dedupe` | Branch new/seen | `key` | input, branch `new`/`seen` |
 | `wait` | Pause | `seconds` (0–300) | input |
 | `waitUntil` | Pause until a date and time or for a duration, including across restarts | `at`, `plus` | input |
+| `approval` | Wait for an Approve or Reject click in Slack | `credential`, `text`, `approvers`, `timeoutHours` (default 24) | input + `decision`, `decidedBy`, `decidedAt` on `approved`, `rejected`, or `timeout` |
 | `http` | HTTP request | `method`, `url`, `headers`, `body`, `credential` (http-header), `failOnError`, `pagination` | `status`, `ok`, `body`, `items` with pagination, `error` for connection failures with `failOnError: false` |
 | `log` | Write to application log | `message` | input + `logged` |
 | `metric` | Write a Prometheus metric | `metric` (counter, gauge, histogram), `name` (`miniflow_` is prepended), `labels`, `value` (counter: default 1), `buckets` (histogram), `description` | input + `metric` (`type`, `name`, `labels`, `value`) |
@@ -48,6 +49,18 @@ Set `at` to an ISO-8601 date and time such as `2027-01-15T09:00:00Z`. A date and
 ```
 
 Durations use fixed days of 24 hours. A time that has already arrived continues immediately. A suspended execution shows `WAITING` and resumes under the same execution ID using the saved workflow definition and progress. If MiniFlow was offline when the wait ended, it resumes after startup.
+
+## Slack approvals
+
+1. Enable **Incoming Webhooks** and **Interactivity** in the same Slack app. Set its Interactivity Request URL to `https://YOUR-MINIFLOW-HOST/api/approvals/slack` and make that HTTPS endpoint reachable by Slack. [Slack interactivity](https://docs.slack.dev/interactivity/handling-user-interaction/)
+2. In MiniFlow, create a Slack credential with the channel’s `webhookUrl` and the app’s `signingSecret` from **Basic Information**. Add comma-separated Slack member IDs to the credential’s **Default approvers** field, or set `approvers` on the node to override that list.
+3. Connect the `approved`, `rejected`, and `timeout` outputs to the corresponding steps.
+
+```json
+{ "id": "approve", "type": "approval", "params": { "credential": "slack", "text": "Refund {{ input.amount }} TL?", "timeoutHours": 24 } }
+```
+
+The execution stays in `WAITING` until the first valid decision or the deadline. It resumes the saved workflow even after a server restart. MiniFlow verifies Slack’s request signature and the signed button value. The execution history records the outcome, the Slack member ID in `decidedBy` (`null` for a timeout), and a UTC timestamp in `decidedAt`. [Slack request signatures](https://docs.slack.dev/authentication/verifying-requests-from-slack/)
 
 ## HTTP pagination
 

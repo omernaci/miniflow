@@ -47,6 +47,18 @@ public interface ExecutionRepository extends JpaRepository<ExecutionEntity, Stri
             + " where e.status = 'WAITING' and e.resumeAt <= :now order by e.resumeAt, e.id")
     List<DueWait> dueWaits(@Param("now") Instant now, Pageable pageable);
 
+    @Query("select e.id from ExecutionEntity e where e.status = 'WAITING'"
+            + " and e.approvalReadyAt <= :now order by e.approvalReadyAt, e.id")
+    List<String> readyApprovals(@Param("now") Instant now, Pageable pageable);
+
+    @Transactional
+    @Modifying
+    @Query("update ExecutionEntity e set e.approvalDecisionJson = :decision, e.approvalReadyAt = :now"
+            + " where e.id = :id and e.status = 'WAITING' and e.waitId = :waitId"
+            + " and e.approvalDecisionJson is null and e.approvalExpiresAt > :now")
+    int decideApproval(@Param("id") String id, @Param("waitId") String waitId,
+                       @Param("decision") String decision, @Param("now") Instant now);
+
     @Transactional
     @Modifying
     @Query("delete from ExecutionEntity e where e.startedAt < :before and e.status <> 'WAITING'")

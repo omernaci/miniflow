@@ -1,5 +1,7 @@
 package com.omernaci.miniflow.node;
 
+import com.omernaci.miniflow.node.notify.ApprovalRequest;
+
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -30,6 +32,14 @@ public record NodeResult(Map<String, Object> output, String branch, Wait waiting
                 Objects.requireNonNull(resumeAt), Objects.requireNonNull(timerBranch)));
     }
 
-    public record Wait(String id, Instant resumeAt, String timerBranch) {
+    public static NodeResult awaitApproval(ApprovalRequest request) {
+        return new NodeResult(null, null, new Wait(UUID.randomUUID().toString(), null, null,
+                Objects.requireNonNull(request)));
+    }
+
+    public record Wait(String id, Instant resumeAt, String timerBranch, ApprovalRequest approval) {
+        public Wait(String id, Instant resumeAt, String timerBranch) {
+            this(id, resumeAt, timerBranch, null);
+        }
     }
 }

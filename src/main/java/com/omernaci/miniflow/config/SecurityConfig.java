@@ -1,5 +1,6 @@
 package com.omernaci.miniflow.config;
 
+import com.omernaci.miniflow.api.SlackApprovalController;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -68,7 +70,10 @@ public class SecurityConfig {
         RequestMatcher api = PATHS.matcher("/api/**");
         RequestMatcher webhooks = PATHS.matcher("/webhook/**");
         RequestMatcher prometheus = EndpointRequest.to("prometheus");
-        RequestMatcher publicEndpoints = request -> (properties.webhookPublic() && webhooks.matches(request))
+        // Slack authenticates this callback with a signature over its raw request body.
+        RequestMatcher slackApprovals = PATHS.matcher(HttpMethod.POST, SlackApprovalController.CALLBACK_PATH);
+        RequestMatcher publicEndpoints = request -> slackApprovals.matches(request)
+                || (properties.webhookPublic() && webhooks.matches(request))
                 || (properties.prometheusPublic() && prometheus.matches(request));
         // The editor uses the form session and goes through the CSRF-protected browser chain.
         RequestMatcher apiClient = request -> api.matches(request)
@@ -80,7 +85,7 @@ public class SecurityConfig {
         AuthenticationFilter bearer = bearerAuthentication(properties, challenge);
         bearer.setRequestMatcher(new NegatedRequestMatcher(publicEndpoints));
 
-        return http.securityMatcher(new OrRequestMatcher(apiClient, webhooks, prometheus))
+        return http.securityMatcher(new OrRequestMatcher(apiClient, webhooks, prometheus, slackApprovals))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(challenge))

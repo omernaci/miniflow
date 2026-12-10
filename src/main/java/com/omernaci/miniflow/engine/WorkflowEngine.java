@@ -44,7 +44,7 @@ public class WorkflowEngine {
     }
 
     private static final List<String> PALETTE_ORDER = List.of("trigger", "set", "if", "switch", "loop", "aggregate", "dedupe", "wait", "waitUntil", "respond", "http", "ai",
-            "email", "slack", "github", "googleSheets", "database", "spreadsheet", "file", "rss",
+            "email", "slack", "approval", "github", "googleSheets", "database", "spreadsheet", "file", "rss",
             "redis", "rabbitmq", "kafka", "metric", "log");
 
     public List<NodeTypeInfo> nodeTypes() {
@@ -86,7 +86,7 @@ public class WorkflowEngine {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ExecutionContext resume(Workflow workflow, String executionId, String mode, Map<String, Object> trigger,
                                    List<ExecutionContext.StepLog> steps, Continuation continuation,
-                                   String branch, Map<String, Object> data) {
+                                   String branch, Map<String, Object> data, String deliveryError) {
         ExecutionContext ctx = new ExecutionContext(executionId, workflow.id(), mode, trigger);
         steps.forEach(ctx::record);
         Deque<Frame> frames = new ArrayDeque<>();
@@ -97,13 +97,27 @@ public class WorkflowEngine {
             }
         }
         Pending paused = continuation.paused();
-        Map<String, Object> output = new LinkedHashMap<>();
-        if (paused.input() != null) {
-            output.putAll(paused.input());
+        Frame current = frames.getLast();
+        ExecutionContext.StepLog waiting = ctx.steps().removeLast();
+        if (deliveryError == null) {
+            Map<String, Object> output = new LinkedHashMap<>();
+            if (paused.input() != null) {
+                output.putAll(paused.input());
+            }
+            output.putAll(data);
+            ctx.record(new ExecutionContext.StepLog(waiting.nodeId(), waiting.type(), "SUCCESS", branch, output,
+                    null, waiting.durationMs(), waiting.attempts(), waiting.iteration()));
+            enqueue(workflow, current, paused.nodeId(), branch, output);
+        } else {
+            NodeDef node = findNode(workflow, paused);
+            NodeResult result = recordFailure(node, paused.input(), ctx, handlesError(workflow, node),
+                    deliveryError, waiting.durationMs(), waiting.attempts());
+            if (result == null) {
+                current.failed = true;
+            } else {
+                enqueue(workflow, current, node.id(), result.branch(), result.output());
+            }
         }
-        output.putAll(data);
-        ctx.completeWaiting(branch, output);
-        enqueue(workflow, frames.getLast(), paused.nodeId(), branch, output);
         drain(workflow, frames, ctx, continuation.stepCount());
         return ctx;
     }
@@ -122,12 +136,8 @@ public class WorkflowEngine {
             if (++stepCount > MAX_STEPS) {
                 throw new MiniFlowException("error.engine.maxSteps", MAX_STEPS);
             }
-            NodeDef node = workflow.node(pending.nodeId())
-                    .orElseThrow(() -> new MiniFlowException("error.engine.nodeNotFound", pending.nodeId()));
-
-            boolean errorHandled = node.continuesOnError()
-                    && !workflow.nextNodes(node.id(), NodeDef.ERROR_BRANCH).isEmpty();
-            NodeResult result = executeNode(node, pending.input(), ctx, errorHandled);
+            NodeDef node = findNode(workflow, pending);
+            NodeResult result = executeNode(node, pending.input(), ctx, handlesError(workflow, node));
             if (result == null) {
                 current.failed = true;
             } else if (result.waiting() != null) {
@@ -142,6 +152,15 @@ public class WorkflowEngine {
                 enqueue(workflow, current, node.id(), result.branch(), result.output());
             }
         }
+    }
+
+    private static NodeDef findNode(Workflow workflow, Pending pending) {
+        return workflow.node(pending.nodeId())
+                .orElseThrow(() -> new MiniFlowException("error.engine.nodeNotFound", pending.nodeId()));
+    }
+
+    private static boolean handlesError(Workflow workflow, NodeDef node) {
+        return node.continuesOnError() && !workflow.nextNodes(node.id(), NodeDef.ERROR_BRANCH).isEmpty();
     }
 
     private static void finishIteration(Workflow workflow, Deque<Frame> frames, Frame iteration, ExecutionContext ctx) {
@@ -212,22 +231,28 @@ public class WorkflowEngine {
                     continue;
                 }
                 log.warn("Node '{}' failed after {} attempt(s): {}", node.id(), attempt, e.getMessage());
-                if (errorHandled) {
-                    Map<String, Object> error = new LinkedHashMap<>();
-                    error.put("error", e.getMessage());
-                    error.put("nodeId", node.id());
-                    error.put("type", node.type());
-                    error.put("attempts", attempt);
-                    error.put("input", input);
-                    ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), "ERROR", NodeDef.ERROR_BRANCH,
-                            error, e.getMessage(), System.currentTimeMillis() - start, attempt));
-                    return NodeResult.branch(error, NodeDef.ERROR_BRANCH);
-                }
-                ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), "ERROR", null,
-                        null, e.getMessage(), System.currentTimeMillis() - start, attempt));
-                return null;
+                return recordFailure(node, input, ctx, errorHandled, e.getMessage(),
+                        System.currentTimeMillis() - start, attempt);
             }
         }
+    }
+
+    private static NodeResult recordFailure(NodeDef node, Map<String, Object> input, ExecutionContext ctx,
+                                            boolean errorHandled, String message, long duration, int attempts) {
+        if (errorHandled) {
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("error", message);
+            error.put("nodeId", node.id());
+            error.put("type", node.type());
+            error.put("attempts", attempts);
+            error.put("input", input);
+            ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), "ERROR", NodeDef.ERROR_BRANCH,
+                    error, message, duration, attempts));
+            return NodeResult.branch(error, NodeDef.ERROR_BRANCH);
+        }
+        ctx.record(new ExecutionContext.StepLog(node.id(), node.type(), "ERROR", null,
+                null, message, duration, attempts));
+        return null;
     }
 
     private static boolean sleepBeforeRetry(NodeDef node, RetryPolicy retry, int attempt, Exception error) {
