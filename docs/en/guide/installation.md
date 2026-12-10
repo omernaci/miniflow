@@ -3,7 +3,7 @@
 ## Requirements
 - Java 21 (Maven is optional; the project ships the Maven Wrapper, so the commands below use `./mvnw`)
 - Internet access from the browser (the editor loads Drawflow from the jsDelivr CDN)
-- Optional: Docker (for PostgreSQL / Redis / RabbitMQ / Kafka on your machine)
+- Optional: Docker and Docker Compose (for PostgreSQL and monitoring, or to run example services)
 
 ## Start
 ```bash
@@ -27,19 +27,42 @@ java -jar target/miniflow-*.jar
 
 ## Use PostgreSQL instead of H2
 ```bash
-cp .env .env          # set MINIFLOW_DB_PASSWORD and MINIFLOW_ENCRYPTION_KEY
-docker compose up -d          # PostgreSQL 17 on localhost:5432
+# Set MINIFLOW_DB_PASSWORD in .env first. You can also set MINIFLOW_ENCRYPTION_KEY.
+docker compose up -d          # PostgreSQL 16 on localhost:5432
 export $(grep -v '^#' .env | xargs)
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=postgres
 ```
 In IntelliJ IDEA, set the active profile to `postgres` and add the variables from `.env` to the run configuration.
 Tables are created automatically (`ddl-auto=update`).
 
-To run MiniFlow itself in Docker as well: `docker compose --profile app up -d --build`.
+Run `docker compose --profile app up -d --build` to start MiniFlow and PostgreSQL in Docker.
+
+## Monitor with Prometheus and Grafana
+
+Set `MINIFLOW_DB_PASSWORD` in `.env` and start the full stack:
+
+```bash
+docker compose --profile monitoring up
+```
+
+- MiniFlow is at [localhost:8080](http://localhost:8080). Set `MINIFLOW_PORT` to change its host port.
+- Prometheus scrapes MiniFlow's `/actuator/prometheus` endpoint every 15 seconds. Check that the `miniflow` target is **UP** at [localhost:9090/targets](http://localhost:9090/targets).
+- Sign in to Grafana as `admin` and open [MiniFlow Overview](http://localhost:3000/d/miniflow-overview/miniflow-overview). Set `GRAFANA_ADMIN_PASSWORD` in `.env` before the first start to choose the password. The local default is `admin`.
+
+The dashboard shows total runs, failed runs, and estimated p95 duration per workflow since MiniFlow started. Run a workflow and wait for the next scrape to see data. The sample orders panel uses a counter from a Metric node. Import and run the example from the repository root:
+
+```bash
+curl -fsS -X POST http://localhost:8080/api/workflows/import \
+  -H 'Content-Type: application/json' --data-binary @examples/workflows/monitoring-orders.json
+curl -fsS -X POST http://localhost:8080/api/workflows/monitoring-orders/run \
+  -H 'Content-Type: application/json' -d '{"status":"paid"}'
+```
+
+MiniFlow, Prometheus, and Grafana bind to localhost. Keep the metrics endpoint private if you put MiniFlow behind a reverse proxy. Run `docker compose --profile monitoring down` to stop the stack while keeping its named volumes.
 
 ## Configuration
-Nothing secret is stored in the repository. Every setting comes from an environment variable
-(defaults in `src/main/resources/application.properties`); `.env` lists them.
+Set environment variables to override the defaults in `src/main/resources/application.properties`.
+Docker Compose reads values from your local `.env` file.
 
 | Env variable | Default | Meaning |
 |---|---|---|

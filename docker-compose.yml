@@ -1,7 +1,8 @@
 # Usage:
-#   cp .env .env   # then fill in the values
-#   docker compose up -d                 # PostgreSQL only (run MiniFlow from your IDE with the postgres profile)
-#   docker compose --profile app up -d   # PostgreSQL + MiniFlow
+#   Set MINIFLOW_DB_PASSWORD in .env before starting.
+#   docker compose up -d                       # PostgreSQL only
+#   docker compose --profile app up -d         # PostgreSQL + MiniFlow
+#   docker compose --profile monitoring up -d  # PostgreSQL + MiniFlow + Prometheus + Grafana
 services:
   postgres:
     image: postgres:16
@@ -18,5 +19,50 @@ services:
       interval: 5s
       retries: 10
 
+  miniflow:
+    build: .
+    profiles: [app, monitoring]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      MINIFLOW_DB_URL: jdbc:postgresql://postgres:5432/miniflow
+      MINIFLOW_DB_USERNAME: ${MINIFLOW_DB_USERNAME:-miniflow}
+      MINIFLOW_DB_PASSWORD: ${MINIFLOW_DB_PASSWORD:?Set MINIFLOW_DB_PASSWORD in .env}
+      MINIFLOW_ENCRYPTION_KEY: ${MINIFLOW_ENCRYPTION_KEY:-}
+    ports:
+      - "127.0.0.1:${MINIFLOW_PORT:-8080}:8080"
+    volumes:
+      - miniflow-data:/app/data
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    profiles: [monitoring]
+    depends_on:
+      - miniflow
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - miniflow-prometheus:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [monitoring]
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - miniflow-grafana:/var/lib/grafana
+
 volumes:
   miniflow-pg:
+  miniflow-data:
+  miniflow-prometheus:
+  miniflow-grafana:

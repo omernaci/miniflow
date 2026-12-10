@@ -14,8 +14,8 @@ Checklist:
 
 ## Metrics
 
-MiniFlow exposes Prometheus metrics at `/actuator/prometheus`. Give the scraper the API token through its
-`authorization.credentials_file` setting. Set `MINIFLOW_PROMETHEUS_PUBLIC=true` for anonymous scraping on a trusted network.
+MiniFlow exposes Prometheus metrics at `/actuator/prometheus` (endpoints are set with `MINIFLOW_ACTUATOR_ENDPOINTS`, default `health,prometheus`):
+MiniFlow exposes Prometheus metrics at `/actuator/prometheus`:
 
 | Metric | Type | Labels |
 |---|---|---|

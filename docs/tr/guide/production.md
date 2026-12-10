@@ -16,6 +16,8 @@ Kontrol listesi:
 
 MiniFlow, Prometheus metriklerini `/actuator/prometheus` adresinde sunar. Prometheus'a API token'ını
 `authorization.credentials_file` ayarıyla verin. Güvenilir bir ağda anonim erişim için `MINIFLOW_PROMETHEUS_PUBLIC=true` ayarlayın.
+MiniFlow, Prometheus metriklerini `/actuator/prometheus` adresinde sunar (uç noktalar `MINIFLOW_ACTUATOR_ENDPOINTS` ile ayarlanır, varsayılan `health,prometheus`):
+MiniFlow, Prometheus metriklerini `/actuator/prometheus` adresinde sunar:
 
 | Metrik | Tür | Etiketler |
 |---|---|---|
