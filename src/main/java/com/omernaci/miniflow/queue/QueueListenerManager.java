@@ -12,6 +12,8 @@ import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -43,23 +45,29 @@ public class QueueListenerManager {
 
     private static final Logger log = LoggerFactory.getLogger(QueueListenerManager.class);
 
+    /** Exported as {@code miniflow_queue_listener_status{workflow,type}}: 1 = listening, 0 = failed. */
+    public static final String STATUS_GAUGE = "miniflow.queue.listener.status";
+
     private final WorkflowService workflows;
     private final ExecutionService executions;
     private final CredentialService credentials;
     private final QueueSupport queues;
+    private final MeterRegistry meters;
 
     private final Map<String, Running> running = new ConcurrentHashMap<>();
     private final Map<String, String> errors = new ConcurrentHashMap<>();
+    private final Map<String, Gauge> gauges = new ConcurrentHashMap<>();
 
     private record Running(String signature, String summary, AutoCloseable handle) {
     }
 
     public QueueListenerManager(WorkflowService workflows, ExecutionService executions,
-                                CredentialService credentials, QueueSupport queues) {
+                                CredentialService credentials, QueueSupport queues, MeterRegistry meters) {
         this.workflows = workflows;
         this.executions = executions;
         this.credentials = credentials;
         this.queues = queues;
+        this.meters = meters;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -87,6 +95,26 @@ public class QueueListenerManager {
 
     public Optional<String> error(String workflowId) {
         return Optional.ofNullable(errors.get(workflowId));
+    }
+
+    /** 1 when the workflow's listener is running without errors, otherwise 0. */
+    public int status(String workflowId) {
+        return running.containsKey(workflowId) && !errors.containsKey(workflowId) ? 1 : 0;
+    }
+
+    private void registerGauge(String workflowId, String type) {
+        gauges.put(workflowId, Gauge.builder(STATUS_GAUGE, this, m -> m.status(workflowId))
+                .description("Queue listener status per workflow (1 = listening, 0 = failed)")
+                .tag("workflow", workflowId)
+                .tag("type", type.isBlank() ? "unknown" : type)
+                .register(meters));
+    }
+
+    private void removeGauge(String workflowId) {
+        Gauge g = gauges.remove(workflowId);
+        if (g != null) {
+            meters.remove(g);
+        }
     }
 
     private synchronized void sync(Workflow wf) {
@@ -122,16 +150,19 @@ public class QueueListenerManager {
             };
             running.put(workflowId, r);
             errors.remove(workflowId);
+            registerGauge(workflowId, type);
             log.info("Workflow '{}' is listening: {}", workflowId, r.summary());
         } catch (Exception e) {
             String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             errors.put(workflowId, msg);
+            registerGauge(workflowId, type);
             log.warn("Could not start queue listener for workflow '{}': {}", workflowId, msg);
         }
     }
 
     private synchronized void stop(String workflowId) {
         errors.remove(workflowId);
+        removeGauge(workflowId);
         Running r = running.remove(workflowId);
         if (r != null) {
             try {
